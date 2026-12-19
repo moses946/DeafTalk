@@ -75,3 +75,17 @@ Add-on facts (developers.google.com/workspace/meet/add-ons):
 - A Google Cloud project number is required.
 
 Sources: Meet release notes; the add-ons overview, collaborate and publish guides; the Media API troubleshooting guide; discuss.google.dev threads 245715 and 385365.
+
+## 5. Confirmed against the v1 docs (docs.sign-speak.com, openapi.json, 19 Dec)
+- **There is no direct sign-to-speech endpoint and no direct speech-to-sign endpoint.** The `Modality` enum lists `tts`, but `RealtimeSessionConfig.modalities` accepts only `slr`, `slg` and `asr`, so a realtime session produces no audio.
+- Realtime: `POST /v1/realtime/client_secrets` (server, secret key; config fixed at mint time, expiry 10–600 s), then the browser calls `POST /v1/realtime/calls` (`application/sdp`, audio m-line before video) and opens data channel `sign-speak-events`.
+  - Client events: `slr.start/stop`, `asr.mute/unmute`, `slg.render {text}`, `slg.cancel/disable/enable/quality`.
+  - Server events: `session.created/waiting/admitted/ended`, `usage.update`, `slr.transcript.delta/done`, `asr.transcript.delta/done`, `slg.render.started/done`, `sign_activity_detection.activity`, `error`.
+- Median time from `slr.stop` to the final caption: glimpse 0.86 s, glance 1.91 s, view 2.09 s, gaze 3.37 s. In continuous mode, a segment locks after 3.3 s with glance.
+- Speech: `POST /v1/audio/speech` (`tts.1`) is synchronous and returns MP3; voices `default-female` and `default-male`; 1–4,096 characters.
+- Limits: 2 live sessions per account by default, a 20-session waiting room, and a 10-minute wait timeout.
+
+## 6. Decisions
+- **Delivery:** a Chrome extension inside Meet (floating panel, mic injection, tab capture). The Meet add-on is deferred and the Media API is rejected.
+- **Speech to sign:** we relay `asr.transcript.done` to `slg.render` ourselves; this is the primary path. Experiment: if the avatar turns out to sign `asr` speech automatically (sign-on-call saw this in testing), the `AUTO_SLG` flag switches our relay off so nothing is signed twice.
+- **Sign to speech:** the `slr` final text is reviewed by the signer, then `/audio/speech`, then played into Meet's mic through a WebAudio mix, preceded by "<name> has something to say".
