@@ -10,6 +10,8 @@ Built for the [IRIS 5 Hackathon](https://www.sign-speak.com/hackathon) on the [S
 > - **Demo video (3 min):** _link added at submission_
 > - **How it is built:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) · **Research:** [docs/RESEARCH.md](docs/RESEARCH.md)
 
+![DeafTalk web demo: the sample signer signs while the avatar signs a colleague's words, with live captions](docs/screenshot-signing.png)
+
 ## The problem
 
 Meetings run on speech. A Deaf professional in a Google Meet call can read captions, if they are on, but can't **take the floor** or **be heard** without an interpreter. Interpreters are booked days ahead, and most meetings are not. Typing in chat is slow, easy to miss, and leaves Deaf colleagues a step behind, in their second language.
