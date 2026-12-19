@@ -9,8 +9,8 @@ import type { MintedSession } from './realtime.ts';
 export interface MockScript {
   /** What the sample signer "says". */
   signed: string[];
-  /** Avatar video to show while "signing" a reply, as a URL. Optional. */
-  avatarVideoUrl?: string;
+  /** Real Sign-Speak avatar clips for known sentences (sample mode plays these). */
+  clips?: Record<string, string>;
 }
 
 export const DEFAULT_SCRIPT: MockScript = {
@@ -20,7 +20,6 @@ export const DEFAULT_SCRIPT: MockScript = {
 export class MockEngine implements Engine {
   private turn = 0;
   private timers: ReturnType<typeof setTimeout>[] = [];
-  private avatarEl: HTMLVideoElement | null = null;
   private live = false;
 
   constructor(
@@ -40,8 +39,6 @@ export class MockEngine implements Engine {
       this.live = true;
       this.h.onEvent({ type: 'session.admitted' });
       this.h.onState('live');
-      const stream = this.avatarStream();
-      if (stream) this.h.onAvatar(stream);
     });
   }
 
@@ -49,7 +46,7 @@ export class MockEngine implements Engine {
     this.timers.forEach(clearTimeout);
     this.timers = [];
     this.live = false;
-    this.avatarEl?.pause();
+    this.h.onAvatarClip?.(null);
     this.h.onState('off');
   }
 
@@ -81,17 +78,13 @@ export class MockEngine implements Engine {
   sign(text: string) {
     if (!this.live) return false;
     const id = `item_${Math.random().toString(36).slice(2, 8)}`;
+    const clip = this.script.clips?.[norm(text)] ?? null;
     this.later(400, () => {
       this.h.onEvent({ type: 'slg.render.started', item_id: id, text });
-      const v = this.avatarEl;
-      if (v) {
-        v.currentTime = 0;
-        v.play().catch(() => {});
-      }
+      if (clip) this.h.onAvatarClip?.(clip);
     });
-    this.later(400 + Math.max(2000, text.split(' ').length * 450), () => {
+    this.later(400 + Math.max(2500, text.split(' ').length * 450), () => {
       this.h.onEvent({ type: 'slg.render.done', item_id: id, status: 'completed' });
-      this.avatarEl?.pause();
     });
     return true;
   }
@@ -105,17 +98,6 @@ export class MockEngine implements Engine {
     words.forEach((_, i) => this.later(step * (i + 1), () => this.h.onEvent({ type: 'asr.transcript.delta', text: words.slice(0, i + 1).join(' ') })));
     this.later(durationMs + 300, () => this.h.onEvent({ type: 'asr.transcript.done', text }));
   }
-
-  private avatarStream(): MediaStream | null {
-    if (!this.script.avatarVideoUrl || typeof document === 'undefined') return null;
-    const v = document.createElement('video');
-    v.src = this.script.avatarVideoUrl;
-    v.muted = true;
-    v.loop = true;
-    v.playsInline = true;
-    v.crossOrigin = 'anonymous';
-    this.avatarEl = v;
-    const capture = (v as HTMLVideoElement & { captureStream?: () => MediaStream }).captureStream;
-    return capture ? capture.call(v) : null;
-  }
 }
+
+export const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();

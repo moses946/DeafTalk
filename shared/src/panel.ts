@@ -14,6 +14,8 @@ export interface PanelOptions {
   /** Keyboard shortcut to start/finish signing, matched against `KeyboardEvent` (Alt+S by default). */
   hotkey?: (e: KeyboardEvent) => boolean;
   onSettings?: () => void;
+  /** A visible label for non-live modes, e.g. "Sample". */
+  badge?: string;
 }
 
 const TURN_LABEL: Record<Snapshot['turn'], string> = {
@@ -75,6 +77,8 @@ export class Panel {
       $.minimize.setAttribute('aria-expanded', String(!min));
       $.minimize.textContent = min ? 'Show' : 'Hide';
     });
+    $.badge.hidden = !this.o.badge;
+    $.badge.textContent = this.o.badge ?? '';
     $.settings.addEventListener('click', () => this.o.onSettings?.());
     if (!this.o.onSettings) $.settings.hidden = true;
 
@@ -113,11 +117,19 @@ export class Panel {
 
     // Avatar
     const video = $.avatar as HTMLVideoElement;
-    if (s.avatar && video.srcObject !== s.avatar) {
+    if (s.avatarClip) {
+      if (s.avatarClip !== prev?.avatarClip || s.avatarText !== prev?.avatarText) {
+        video.srcObject = null;
+        video.src = s.avatarClip;
+        video.currentTime = 0;
+        video.play().catch(() => {});
+      }
+    } else if (s.avatar && video.srcObject !== s.avatar) {
+      video.removeAttribute('src');
       video.srcObject = s.avatar;
       video.play().catch(() => {});
     }
-    $.avatarEmpty.hidden = !!s.avatar;
+    $.avatarEmpty.hidden = !!(s.avatar || s.avatarClip);
     $.avatarEmpty.textContent =
       s.turn === 'waiting' ? 'Waiting for a free interpreter slot…' : s.turn === 'connecting' ? 'Connecting…' : 'The signing avatar appears here.';
     $.avatarSays.hidden = !s.avatarText;
@@ -208,6 +220,7 @@ const TEMPLATE = /* html */ `
   <section class="dt-panel" role="region" aria-label="DeafTalk">
     <div class="dt-header">
       <h2 class="dt-title">🤟 DeafTalk</h2>
+      <span class="dt-badge" data-el="badge" hidden></span>
       <span class="dt-status" data-el="status" data-turn="off">Off</span>
       <button class="dt-btn dt-btn-icon" data-el="settings" type="button" aria-label="Settings">⚙</button>
       <button class="dt-btn dt-btn-icon" data-el="minimize" type="button" aria-expanded="true">Hide</button>

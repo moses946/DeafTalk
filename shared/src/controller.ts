@@ -22,6 +22,8 @@ export interface EngineHandlers {
   onEvent: (e: SignSpeakEvent) => void;
   onState: (s: SessionState, detail?: unknown) => void;
   onAvatar: (stream: MediaStream) => void;
+  /** Sample mode: a prerecorded avatar clip to play (null when it ends). */
+  onAvatarClip?: (url: string | null) => void;
 }
 
 export interface Platform {
@@ -70,6 +72,7 @@ export interface Snapshot {
   announcing: boolean;
   message: { kind: 'info' | 'error' | 'success'; text: string } | null;
   avatar: MediaStream | null;
+  avatarClip: string | null;
 }
 
 const MAX_CAPTIONS = 50;
@@ -88,6 +91,7 @@ export class Controller {
     announcing: false,
     message: null,
     avatar: null,
+    avatarClip: null,
   };
   private engine: Engine;
   private relay: SpeechToSignRelay;
@@ -102,6 +106,7 @@ export class Controller {
       onEvent: (e) => this.onEvent(e),
       onState: (s, d) => this.onSessionState(s, d),
       onAvatar: (stream) => this.set({ avatar: stream }),
+      onAvatarClip: (url) => this.set({ avatarClip: url }),
     });
     this.relay = new SpeechToSignRelay({
       sign: (t) => this.engine.sign(t),

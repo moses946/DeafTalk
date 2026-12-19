@@ -65,6 +65,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 .dt-panel {
   background: var(--dt-bg);
@@ -101,6 +102,8 @@
 .dt-status[data-turn='ready'], .dt-status[data-turn='speaking'] { color: var(--dt-success); }
 .dt-status[data-turn='error'] { color: var(--dt-error); }
 .dt-status[data-turn='signing'], .dt-status[data-turn='reviewing'] { color: var(--dt-primary); }
+
+.dt-badge { font-size: 13px; font-weight: 700; padding: 2px 8px; border-radius: 4px; background: var(--dt-alert-bg); color: var(--dt-alert-text); }
 
 .dt-body { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 10px; }
 

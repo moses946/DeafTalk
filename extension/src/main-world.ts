@@ -191,6 +191,7 @@ declare global {
     new Panel(controller, document.body, {
       floating: true,
       captionSize: s.captionSize,
+      badge: s.sampleMode ? 'Sample' : undefined,
       onSettings: () => send({ kind: 'open-options' }),
     });
     // Meeting audio may only appear after the panel is up (or after others join).
