@@ -43,12 +43,13 @@ Meetings run on speech. A Deaf professional in a Google Meet call can read capti
 
 | | |
 |---|---|
-| **Get the floor** | Press **🤟 Sign** or <kbd>Alt</kbd>+<kbd>S</kbd>. DeafTalk raises your hand in Meet, plays a short chime and says *“James has something to say.”* into the call, so people pause. |
-| **Be heard** | Sign to your camera. IRIS 5 reads your signing (about 2 s after you stop, in live mode). You check and edit the text, then it's spoken into the call **through your own Meet microphone** as *“James, via ASL: …”*, and posted in the chat. |
+| **Hands-free** | Just sign toward your camera. Sign-Speak's **Sign Activity Detection** notices when you start and stop signing (it watches your gaze, so other hand movements mostly don't count), so there's nothing to press. |
+| **Be heard** | About 2 s after you stop, IRIS 5's sentence is spoken into the call **through your own Meet microphone**, so Meet's speaking indicator shows it's you. It's also posted in the chat as *“James (via ASL): …”*. Sentences keep coming as you keep signing; they're queued and spoken in order. |
+| **Stay in control** | Every line you said is listed in the panel with a **Correct** button, which says *“Correction: …”*. If IRIS 5 is unsure (confidence below 60%), that sentence waits for you to check it instead. **Pause** stops detection (for example while you stretch or talk to someone in the room). |
 | **Follow along** | Colleagues' speech becomes large live captions, and the Sign-Speak avatar signs each finished sentence in the DeafTalk panel. |
 | **Nothing for colleagues to install** | Hearing colleagues hear a voice, see a raised hand and read a chat line, in plain Google Meet. |
 
-The signer always reviews the text before anything is spoken, because recognition can be wrong. Each spoken line is clearly attributed ("via ASL"), so nobody mistakes it for the person's own voice. DeafTalk is **not a replacement for a qualified interpreter**: for important meetings, book one.
+Optional settings bring back the older, more deliberate style: **check each sentence before it's spoken**, **announce me first** (raise hand + chime + “James has something to say”), and **push-to-sign** (<kbd>Alt</kbd>+<kbd>S</kbd> to start and finish). The Sign button always works as a manual override. DeafTalk is **not a replacement for a qualified interpreter**: for important meetings, book one.
 
 ---
 
@@ -68,6 +69,7 @@ There were three ways to plug into Meet. We tested the facts behind each one (so
 
 The extension runs two content scripts on `https://meet.google.com/*` from `document_start`, before Meet asks for the microphone or opens any connection.
 
+0. **Hands-free signing.** The realtime session is created with Sign-Speak's `sign_activity_detection: { enabled: true, autotrigger: true }` (beta `sign-activity-detection`). Sign-Speak sends `sign_activity_detection.activity` (`signing` / `idle`) and starts and stops IRIS 5 recognition itself, so DeafTalk only listens for the resulting `slr.transcript.done`.
 1. **Microphone hook (`getUserMedia`).** When Meet asks for the mic, DeafTalk returns a **mixed track**: your real mic (off by default) plus DeafTalk's speech bus. Meet sends that track to everyone, so DeafTalk's voice simply *is* your microphone. Each request gets its own clone of the mix, so Meet stopping or swapping a track never breaks DeafTalk (`MicMixer`, [`shared/src/audio.ts`](shared/src/audio.ts)).
 2. **Meeting-audio hook (`RTCPeerConnection`).** Every remote audio track Meet receives (your colleagues) is collected into one stream. That stream goes to Sign-Speak speech recognition for captions and the avatar (`RemoteAudioCollector`). No tab-capture permission and no extra click are needed.
 3. **The panel.** Once you're in a call (Meet's "Leave call" button exists), a floating, draggable DeafTalk panel mounts in a shadow root, so Meet's styles and DeafTalk's can't collide ([`shared/src/panel.ts`](shared/src/panel.ts)).
@@ -82,9 +84,9 @@ The extension runs two content scripts on `https://meet.google.com/*` from `docu
 ### What hearing colleagues experience
 
 - They install nothing.
-- When you press Sign, they see your **hand go up** and hear a chime and *“James has something to say.”*
-- When you send your words, they hear *“James, via ASL: Can we go back to the last slide?”* from your tile, as if you'd spoken. Meet's speaking indicator lights up.
-- The same line appears in the **chat**.
+- When you finish a signed sentence, they hear it (*“Can we go back to the last slide?”*) from **your tile**: Meet's speaking indicator shows it's you, exactly as if you'd spoken.
+- The same line appears in the **chat** as *“James (via ASL): …”*, a written record that also makes clear the voice is synthetic.
+- With *Announce me first* on, they also see your hand go up and hear a chime and *“James has something to say.”* before your first sentence of a turn.
 
 ### Permissions the extension asks for
 
@@ -105,12 +107,12 @@ The camera and microphone use Meet's existing permission, so DeafTalk doesn't as
 1. **Get the extension.** Download `deaftalk-extension.zip` from the [Releases](../../releases) page and unzip it, or build it yourself: `npm ci && npm run build` (output in `dist/extension`).
 2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and choose the folder. Chrome or Edge 111+ is required; no Chrome Web Store account is needed.
 3. The **DeafTalk settings** page opens.
-   - Enter **your name**: the meeting hears it ("James has something to say").
+   - Enter **your name** (used in the chat line, and in the announcement if you turn it on).
    - Choose a voice.
-   - Keep *Announce me first* and *Let me check the text* on.
+   - The defaults are hands-free on, review off, announcement off.
    - Press **Save**. The hosted server address is already filled in.
 4. **Join a Google Meet call.** The DeafTalk panel appears at the bottom right. Press **Start DeafTalk** and wait for **Ready**.
-5. **Sign:** press <kbd>Alt</kbd>+<kbd>S</kbd>, sign to the camera, then press <kbd>Alt</kbd>+<kbd>S</kbd> again. Check the text, edit it if needed, and press <kbd>Enter</kbd> to speak it. <kbd>Esc</kbd> cancels.
+5. **Sign:** the panel says *“Hands-free on: just sign toward the camera.”* Sign, and the panel shows *“Signing detected…”* and your words as they lock in. When you stop, the sentence is spoken to the meeting. Use **Correct** to fix a line, or **Pause** to stop detection. <kbd>Alt</kbd>+<kbd>S</kbd> still starts and finishes signing by hand.
 6. **Listen:** when colleagues talk, captions and the avatar appear in the panel.
 
 Settings you can change later:
@@ -183,20 +185,18 @@ sequenceDiagram
   participant S as Sign-Speak
   participant M as Meet mic (mixed track)
   actor H as Hearing colleagues
-  D->>P: Alt+S (Sign)
-  P->>M: raise hand, unmute, chime + "James has something to say."
-  M->>H: hears the announcement
-  P->>S: slr.start (camera already streaming)
+  D->>S: signs toward the camera (already streaming)
+  S-->>P: sign_activity_detection.activity "signing"
+  Note over S: autotrigger starts IRIS 5
   S-->>P: slr.transcript.delta (words locking in)
-  D->>P: Alt+S (done)
-  P->>S: slr.stop
-  S-->>P: slr.transcript.done "Can we go back to the last slide?"
-  D->>P: checks or edits, presses Enter
+  D->>S: stops signing
+  S-->>P: sign_activity_detection.activity "idle"
+  S-->>P: slr.transcript.done "Can we go back to the last slide?" (confidence 0.9)
+  Note over P: confidence >= 0.6: no review needed
   P->>S: POST /audio/speech (tts.1), via DeafTalk server
   S-->>P: MP3
-  P->>M: play "James, via ASL: ..."
-  M->>H: hears it, sees the chat line
-  P->>M: lower hand, re-mute
+  P->>M: unmute, play the sentence, re-mute
+  M->>H: hears it from James's tile, sees the chat line
 ```
 
 ### Speech → sign (the Deaf participant follows along)
@@ -226,8 +226,8 @@ sequenceDiagram
 
 | Mode | When | Sign → text | Meeting captions | Avatar |
 |---|---|---|---|---|
-| **Live** | Default | Realtime IRIS 5 over WebRTC: words lock in while you sign, about 2 s after you stop | Yes, realtime `asr` | Live avatar video |
-| **Clip** | **Automatic** if the live session can't connect (firewalls that block WebRTC, network errors). The panel says so. | Your signing is recorded as MP4, then `/api/recognize` → IRIS 5 REST, about 15–35 s | Off | Rendered avatar clips (`/api/sign`) |
+| **Live** (hands-free) | Default | Sign Activity Detection starts and stops realtime IRIS 5 over WebRTC: words lock in while you sign, about 2 s after you stop | Yes, realtime `asr` | Live avatar video |
+| **Clip** | **Automatic** if the live session can't connect (firewalls that block WebRTC, network errors). The panel says so. | Press Sign / Done: your signing is recorded as MP4, then `/api/recognize` → IRIS 5 REST, about 15–35 s (hands-free needs the live session) | Off | Rendered avatar clips (`/api/sign`) |
 | **Sample** | Web demo default, or the extension's settings | A recorded sample signer stands in for the camera; **IRIS 5 really reads it** | The demo colleagues' known lines | Real Sign-Speak avatar clips |
 
 ---
@@ -237,7 +237,8 @@ sequenceDiagram
 | Need | Sign-Speak | Model |
 |---|---|---|
 | Keep the key off browsers | `POST /v1/realtime/client_secrets` (server) | n/a |
-| Live session | WebRTC `POST /v1/realtime/calls`, data channel `sign-speak-events`, betas `slr-continuous` (and `sign-activity-detection` for hands-free) | n/a |
+| Live session | WebRTC `POST /v1/realtime/calls`, data channel `sign-speak-events`, betas `slr-continuous` and `sign-activity-detection` | n/a |
+| Hands-free start and stop | `slr.sign_activity_detection { enabled, autotrigger }`, events `sign_activity_detection.activity` | IRIS 5 Glance or higher (billed per connected minute) |
 | Signing → English, live | realtime `slr`: `slr.start/stop`, `slr.transcript.delta/done` | **IRIS 5 Glance** final, Glimpse interim |
 | Meeting audio → captions | realtime `asr`: `asr.transcript.delta/done` | `asr.1` |
 | Captions → avatar, live | realtime `slg`: `slg.render`, `slg.render.started/done` | `slg.3.md` |
@@ -260,7 +261,10 @@ All measured against the live Sign-Speak API on 19 Dec 2026 (details in [docs/RE
 | Web demo sample signer | demo → `/api/recognize` → IRIS 5 | "Can we go back to the last slide?" | 0.90 | about 20 s |
 | **Extension in Chromium**, fake camera, live session unavailable → clip mode | camera → MP4 → IRIS 5 → review → `tts.1` → Meet mic | "This is the last slide. Can we go back to the last one?" (flagged low, for review) | 0.58 | 13.9 s after Done |
 
+Hands-free, checked against the live API: minting a session with `sign_activity_detection { enabled: true, autotrigger: true }`, continuous mode, Glance final and Glimpse interim returns a client secret (Sign-Speak accepts the config).
+
 Other checks:
+- **Hands-free, no keys:** in the end-to-end test (sample engine emitting Sign Activity Detection events), the sentence left the mic at 0.20 RMS with one unmute and no raised hand, and the chat line was posted (5 of 5 runs).
 - **Speech reaches the meeting:** measured on the far side of a real WebRTC connection, the mic track's level was 0.23 RMS while DeafTalk spoke, against 0.0000024 otherwise.
 - **Accessibility:** axe-core reports **0 WCAG 2.2 AA violations** for the extension panel and the whole web demo.
 - **Finding:** Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"), so DeafTalk records **MP4**.
@@ -366,7 +370,8 @@ docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
 ## Limitations
 
 - ASL and English only (Sign-Speak's current languages).
-- Recognition can be wrong, especially with poor light or framing, which is why the signer reviews first.
+- Recognition can be wrong, especially with poor light or framing. With review off, a sentence IRIS 5 is sure of is spoken straight away; **Correct** says a correction afterwards, and unsure sentences wait for review.
+- Sign Activity Detection is a Sign-Speak preview feature; how well it ignores non-signing movement in real meetings still needs testing.
 - DeafTalk hooks Meet's page. A Meet redesign can break the hand, chat and mute helpers; the voice and the panel keep working.
 - Clip mode is slower (15–35 s) and has no live captions.
 - Sign-Speak allows 2 live sessions per account by default.
@@ -381,6 +386,8 @@ docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
 | "…clip mode…" message | Your network blocks the live WebRTC session. DeafTalk still works, just slower, and without live captions. |
 | "Waiting (#n)" | All live sessions on the account are busy; you're in Sign-Speak's waiting room. |
 | Low-confidence warning | Face the camera with good light and your hands in frame, then check the text before sending. |
+| Hands-free picks up movement that isn't signing | Press **Pause** while you aren't talking to the meeting, or turn hands-free off in settings and use <kbd>Alt</kbd>+<kbd>S</kbd>. |
+| Hands-free doesn't start | It needs the live session (it is off in clip mode) and IRIS 5 Glance or higher. Sign toward the camera, not to the side. |
 
 ## Licence
 

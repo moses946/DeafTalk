@@ -195,4 +195,7 @@ export class FallbackEngine implements Engine {
   setAudio(t: MediaStreamTrack | null) {
     return this.active.setAudio(t);
   }
+  async setVideo(t: MediaStreamTrack | null) {
+    await this.active.setVideo?.(t);
+  }
 }

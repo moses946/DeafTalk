@@ -71,6 +71,11 @@ export class Panel {
       }
       if (k.key === 'Escape') c.cancel();
     });
+    $.pause.addEventListener('click', () => void c.togglePause());
+    $.spokenList.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
+      if (b) c.correct(Number(b.dataset.id));
+    });
     $.minimize.addEventListener('click', () => {
       const root = this.root.querySelector('.dt-panel')!;
       const min = root.classList.toggle('dt-minimized');
@@ -108,8 +113,9 @@ export class Panel {
     const prev = this.last;
     this.last = s;
 
-    $.status.textContent = TURN_LABEL[s.turn] + (s.turn === 'waiting' && s.queuePosition ? ` (#${s.queuePosition})` : '');
-    $.status.dataset.turn = s.turn;
+    const turnLabel = s.speaking && s.turn === 'ready' ? TURN_LABEL.speaking : TURN_LABEL[s.turn];
+    $.status.textContent = turnLabel + (s.turn === 'waiting' && s.queuePosition ? ` (#${s.queuePosition})` : '');
+    $.status.dataset.turn = s.speaking && s.turn === 'ready' ? 'speaking' : s.turn;
 
     // Connect / setup
     $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
@@ -154,16 +160,39 @@ export class Panel {
     $.signRow.hidden = !live || s.turn === 'reviewing';
     const signBtn = $.sign as HTMLButtonElement;
     signBtn.disabled = !(s.turn === 'ready' || s.turn === 'signing');
-    signBtn.textContent = s.turn === 'signing' ? '✋ Done signing' : s.turn === 'speaking' ? '🔊 Speaking…' : '🤟 Sign';
+    signBtn.textContent = s.turn === 'signing' ? '✋ Done signing' : '🤟 Sign';
     signBtn.setAttribute('aria-pressed', String(s.turn === 'signing'));
     $.cancel.hidden = s.turn !== 'signing';
+
+    // Hands-free: Sign-Speak Sign Activity Detection starts and stops recognition by itself.
+    $.handsFree.hidden = !live || !s.handsFree || s.turn === 'reviewing';
+    $.handsFreeText.textContent = s.paused
+      ? 'Hands-free is paused: signing is not detected.'
+      : s.signerActive
+        ? 'Signing detected…'
+        : 'Hands-free on: just sign toward the camera.';
+    $.handsFreeText.classList.toggle('dt-pulse', s.signerActive && !s.paused);
+    $.handsFree.dataset.active = String(s.signerActive && !s.paused);
+    $.pause.textContent = s.paused ? 'Resume' : 'Pause';
+    $.pause.setAttribute('aria-pressed', String(s.paused));
+
+    // Lines already spoken, each correctable.
+    if (!prev || prev.spoken !== s.spoken) {
+      $.spokenBox.hidden = !s.spoken.length;
+      $.spokenList.innerHTML = s.spoken
+        .map((l) => `<li><span>${esc(l.text)}</span> <button class="dt-btn dt-btn-small" type="button" data-id="${l.id}" aria-label="Correct: ${esc(l.text)}">Correct</button></li>`)
+        .join('');
+    }
+    $.speakingNow.hidden = !s.speaking;
 
     $.alert.hidden = !s.announcing;
     $.signingBox.hidden = s.turn !== 'signing';
     if (s.turn === 'signing') {
       $.signingBox.innerHTML = s.signing.length
         ? s.signing.map((g) => `<span class="dt-seg" data-status="${g.status ?? 'final'}">${esc(g.text)}</span>`).join(' ')
-        : `<span class="dt-hint dt-pulse">Sign to the camera now. Press <kbd>Alt</kbd>+<kbd>S</kbd> or “Done signing” when you finish.</span>`;
+        : s.handsFree && !s.paused
+          ? `<span class="dt-hint dt-pulse">Reading your signing…</span>`
+          : `<span class="dt-hint dt-pulse">Sign to the camera now. Press <kbd>Alt</kbd>+<kbd>S</kbd> or “Done signing” when you finish.</span>`;
     }
 
     // Review
@@ -173,8 +202,12 @@ export class Panel {
       ta.value = s.review;
       ta.focus();
       ta.select();
-      $.srStatus.textContent = `Your signing reads: ${s.review}. Press Enter to speak it, or edit it first.`;
+      $.srStatus.textContent = s.correcting
+        ? `Correcting: ${s.review}. Edit it and press Enter to say the correction.`
+        : `Your signing reads: ${s.review}. Press Enter to speak it, or edit it first.`;
     }
+    $.reviewLabel.textContent = s.correcting ? 'Correct what was said' : 'Check before it is spoken';
+    ($.speak as HTMLButtonElement).textContent = s.correcting ? '🔊 Say the correction' : '🔊 Speak to meeting';
     $.confidence.hidden = s.confidence == null && !s.sampleText;
     $.confidence.textContent = s.sampleText
       ? 'Sample sentence: IRIS 5 recognition was not available.'
@@ -244,9 +277,14 @@ const TEMPLATE = /* html */ `
         <button class="dt-btn dt-btn-primary dt-btn-sign" data-el="sign" type="button" aria-keyshortcuts="Alt+S">🤟 Sign</button>
         <button class="dt-btn dt-btn-warn" data-el="cancel" type="button" hidden>Cancel</button>
       </div>
+      <div class="dt-handsfree" data-el="handsFree" hidden>
+        <span data-el="handsFreeText">Hands-free on: just sign toward the camera.</span>
+        <button class="dt-btn dt-btn-small" data-el="pause" type="button" aria-pressed="false">Pause</button>
+      </div>
+      <p class="dt-speaking" data-el="speakingNow" hidden>🔊 Speaking to the meeting…</p>
       <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
       <div class="dt-review" data-el="reviewBox" hidden>
-        <label for="dt-review-text">Check before it is spoken</label>
+        <label for="dt-review-text" data-el="reviewLabel">Check before it is spoken</label>
         <textarea id="dt-review-text" data-el="review" aria-describedby="dt-review-hint"></textarea>
         <p class="dt-confidence" data-el="confidence"></p>
         <p class="dt-hint" id="dt-review-hint">Enter speaks it to the meeting. Shift+Enter adds a line. Esc cancels.</p>
@@ -257,7 +295,11 @@ const TEMPLATE = /* html */ `
         </div>
       </div>
       <p class="dt-message" data-el="message" hidden></p>
-      <p class="dt-hint"><kbd>Alt</kbd>+<kbd>S</kbd> starts and finishes signing. <span data-el="mode"></span></p>
+      <section class="dt-spoken" data-el="spokenBox" hidden aria-label="Said to the meeting">
+        <h3 class="dt-spoken-title">Said to the meeting</h3>
+        <ol data-el="spokenList"></ol>
+      </section>
+      <p class="dt-hint"><kbd>Alt</kbd>+<kbd>S</kbd> starts and finishes signing by hand. <span data-el="mode"></span></p>
       <div class="dt-visually-hidden" aria-live="polite" data-el="srCaptions"></div>
       <div class="dt-visually-hidden" aria-live="assertive" data-el="srStatus"></div>
     </div>

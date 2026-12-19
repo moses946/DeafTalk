@@ -45,7 +45,8 @@ describe('POST /api/session', () => {
     expect(s.slr.model).toBe('iris.5.glance');
     expect(s.slg.avatar).toBe('v2-subject-2');
     expect(s.slg.background_color).toBe('#F3F2F1');
-    expect(s.slr.sign_activity_detection).toBeUndefined();
+    // Hands-free (sign activity detection) is the default.
+    expect(s.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });
   });
 
   it('rejects origins that are not allowed, and allows extensions and listed origins', async () => {

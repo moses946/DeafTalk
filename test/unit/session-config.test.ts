@@ -2,14 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { attentionLine, buildSession, cleanName, speakingLine } from '../../shared/src/session-config.ts';
 
 describe('buildSession', () => {
-  it('defaults to glance with glimpse interim, all three modalities, push-to-sign', () => {
+  it('defaults to hands-free: glance, glimpse interim, all three modalities, sign activity detection', () => {
     const { session, beta } = buildSession();
     expect(session.modalities).toEqual(['slr', 'asr', 'slg']);
     expect(session.slr.model).toBe('iris.5.glance');
     expect(session.slr.interim.model).toBe('iris.5.glimpse');
+    expect(session.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });
+    expect(beta).toBe('slr-continuous, sign-activity-detection');
+    expect(session.slg).toMatchObject({ model: 'slg.3.md', background: 'solid', discourse_management: true });
+  });
+
+  it('push-to-sign when hands-free is turned off', () => {
+    const { session, beta } = buildSession({ handsFree: false });
     expect(session.slr.sign_activity_detection).toBeUndefined();
     expect(beta).toBe('slr-continuous');
-    expect(session.slg).toMatchObject({ model: 'slg.3.md', background: 'solid', discourse_management: true });
   });
 
   it('uses the original backdrop for avatars that cannot take a solid one', () => {

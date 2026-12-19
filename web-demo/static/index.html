@@ -17,8 +17,8 @@
       <h1>🤟 DeafTalk</h1>
       <p class="lead">A two-way ASL voice in Google Meet. Sign to your camera and the meeting hears you. Everything said in the meeting is captioned and signed by an avatar.</p>
       <ul class="points">
-        <li><strong>Get the floor.</strong> One key (<kbd>Alt</kbd>+<kbd>S</kbd>) raises your hand and tells the room “James has something to say”.</li>
-        <li><strong>Be heard.</strong> IRIS 5 reads your signing in about 2 seconds. You check the text, and it is spoken into the call as your voice.</li>
+        <li><strong>Hands-free.</strong> Just sign toward your camera. Sign-Speak's Sign Activity Detection notices when you start and stop, so there's nothing to press.</li>
+        <li><strong>Be heard.</strong> IRIS 5 reads your signing in about 2 seconds, and it is spoken into the call through your own Meet microphone, so Meet shows it's you speaking. Anything said can be corrected with one click.</li>
         <li><strong>Follow along.</strong> Colleagues' speech becomes live captions and a signing avatar, right beside the call.</li>
       </ul>
     </div>
@@ -72,7 +72,7 @@
       <h2 id="how-h">How it works</h2>
       <ol>
         <li>One <strong>Sign-Speak realtime session</strong> (WebRTC) carries your camera for <strong>IRIS 5</strong> sign recognition, the meeting's audio for speech recognition, and the <strong>live avatar</strong> back.</li>
-        <li>When you sign, DeafTalk announces you, shows the words as IRIS 5 locks them in, lets you fix them, then speaks them with Sign-Speak text to speech <em>into your Meet microphone</em>.</li>
+        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. When you stop, IRIS 5's sentence is spoken with Sign-Speak text to speech <em>into your Meet microphone</em>. Sentences IRIS 5 is unsure of wait for you to check them.</li>
         <li>Each sentence a colleague finishes is sent to the avatar, which signs it in the panel.</li>
         <li>The Sign-Speak key stays on the DeafTalk server, which only hands out one-session secrets.</li>
       </ol>

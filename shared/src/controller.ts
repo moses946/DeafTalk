@@ -16,6 +16,8 @@ export interface Engine {
   slrStop(): boolean;
   sign(text: string): boolean;
   setAudio(track: MediaStreamTrack | null): Promise<void>;
+  /** Swap the camera track (null pauses sign detection). Optional: clip/sample engines skip it. */
+  setVideo?(track: MediaStreamTrack | null): Promise<void>;
 }
 
 export interface EngineHandlers {
@@ -77,7 +79,24 @@ export interface Snapshot {
   clipMode: boolean;
   /** The review text is a fixed sample, not a recognition result. */
   sampleText: boolean;
+  /** Speech is playing into the meeting (runs alongside signing). */
+  speaking: boolean;
+  /** Sign activity detection currently sees the user signing. */
+  signerActive: boolean;
+  /** Hands-free is on and usable (live session, not paused). */
+  handsFree: boolean;
+  /** The user paused hands-free detection. */
+  paused: boolean;
+  /** The review box is open to correct a line that was already spoken. */
+  correcting: boolean;
+  /** The last lines spoken to the meeting, newest last. */
+  spoken: Array<{ id: number; text: string }>;
 }
+
+/** Sentences IRIS 5 is less sure of than this are held for the signer to check, even with review off. */
+export const MIN_AUTO_CONFIDENCE = 0.6;
+/** Within this gap after the last spoken line, the signer is still "on the floor": no new announcement. */
+export const TURN_GAP_MS = 30_000;
 
 const MAX_CAPTIONS = 50;
 
@@ -98,16 +117,34 @@ export class Controller {
     avatarClip: null,
     clipMode: false,
     sampleText: false,
+    speaking: false,
+    signerActive: false,
+    handsFree: false,
+    paused: false,
+    correcting: false,
+    spoken: [],
   };
   private engine: Engine;
   private relay: SpeechToSignRelay;
   private listeners = new Set<(s: Snapshot) => void>();
   private awaitingDone = false;
+  private camera: MediaStreamTrack | null = null;
+  private queue: Array<{ say: string; chat: string; text: string; done: () => void }> = [];
+  private draining = false;
+  private lastSpokenAt = -Infinity;
+  private handTimer: ReturnType<typeof setTimeout> | undefined;
+  private handUp = false;
+  private spokenId = 0;
+  /** The next line opens a turn that was just announced: give it the name prefix. */
+  private prefixNext = false;
+  private now: () => number;
 
   constructor(
     private p: Platform,
     public settings: Settings,
+    opts: { now?: () => number } = {},
   ) {
+    this.now = opts.now ?? Date.now;
     this.engine = p.createEngine({
       onEvent: (e) => this.onEvent(e),
       onState: (s, d) => this.onSessionState(s, d),
@@ -141,6 +178,7 @@ export class Controller {
     this.set({ turn: 'connecting', message: null });
     try {
       const camera = await this.p.getCamera();
+      this.camera = camera;
       await this.engine.start({ mint: () => this.p.mint(), videoTrack: camera, audioTrack: this.p.meetingAudio() });
     } catch (e) {
       this.set({ turn: 'error', message: { kind: 'error', text: friendlyError(e) } });
@@ -158,23 +196,20 @@ export class Controller {
     await this.engine.setAudio(track);
   }
 
-  /** The 🤟 Sign button. */
+  private get handsFreeActive() {
+    return this.settings.handsFree && !this.snap.clipMode && !this.snap.paused;
+  }
+
+  private refreshHandsFree() {
+    this.set({ handsFree: this.settings.handsFree && !this.snap.clipMode });
+  }
+
+  /** The 🤟 Sign button (also a manual override in hands-free mode). */
   async beginSign() {
     if (this.snap.turn !== 'ready') return;
-    this.set({ turn: 'signing', signing: [], review: '', confidence: null, message: null });
-    if (!this.settings.handsFree) this.engine.slrStart();
-    if (this.settings.announce) {
-      this.set({ announcing: true });
-      void this.p.raiseHand?.(true);
-      try {
-        await this.p.chime?.();
-        await this.p.speak(attentionLine(this.name));
-      } catch (e) {
-        this.set({ message: { kind: 'error', text: `Could not announce: ${friendlyError(e)}` } });
-      } finally {
-        this.set({ announcing: false });
-      }
-    }
+    this.set({ turn: 'signing', signing: [], review: '', confidence: null, message: null, correcting: false });
+    this.engine.slrStart();
+    await this.announceIfNeeded();
   }
 
   /** "Done signing". */
@@ -185,27 +220,101 @@ export class Controller {
     this.set({ message: { kind: 'info', text: this.snap.clipMode ? 'IRIS 5 is reading your signing (about 15–35 seconds)…' : 'Reading your signing…' } });
   }
 
-  /** Send the reviewed text to the meeting as speech. */
+  /**
+   * Only when the "Announce me first" setting is on: raise the hand, chime and say
+   * "James has something to say", once per turn. Off by default, because the voice comes
+   * from the signer's own Meet tile, so Meet already shows who is speaking.
+   */
+  private async announceIfNeeded() {
+    if (!this.settings.announce || this.now() - this.lastSpokenAt < TURN_GAP_MS || this.snap.announcing) return;
+    clearTimeout(this.handTimer);
+    this.handUp = true;
+    void this.p.raiseHand?.(true);
+    this.set({ announcing: true });
+    try {
+      await this.p.chime?.();
+      await this.p.speak(attentionLine(this.name));
+      this.lastSpokenAt = this.now();
+      this.prefixNext = true;
+    } catch (e) {
+      this.set({ message: { kind: 'error', text: `Could not announce: ${friendlyError(e)}` } });
+    } finally {
+      this.set({ announcing: false });
+    }
+  }
+
+  /** Queue a sentence for the meeting. Resolves once it has been spoken (or failed). */
+  private enqueue(text: string, correction = false): Promise<void> {
+    const t = text.trim();
+    const startOfTurn = this.prefixNext || (this.now() - this.lastSpokenAt >= TURN_GAP_MS && !this.queue.length && !this.draining);
+    this.prefixNext = false;
+    const body = correction ? `Correction: ${t}` : t;
+    // The voice is the signer's own Meet mic, so Meet shows who is speaking; the name prefix
+    // is only used when the user asked to be announced.
+    const say = this.settings.announce && startOfTurn && !correction ? speakingLine(this.name, body) : body;
+    const chat = `${this.name} (via ASL${correction ? ', correction' : ''}): ${t}`;
+    return new Promise((done) => {
+      this.queue.push({ say, chat, text: body, done });
+      void this.drain();
+    });
+  }
+
+  private async drain() {
+    if (this.draining) return;
+    this.draining = true;
+    while (this.queue.length) {
+      const item = this.queue.shift()!;
+      this.set({ speaking: true });
+      try {
+        await this.p.speak(item.say);
+        this.lastSpokenAt = this.now();
+        void this.p.postChat?.(item.chat);
+        this.set({
+          spoken: [...this.snap.spoken, { id: ++this.spokenId, text: item.text }].slice(-5),
+          message: { kind: 'success', text: 'Spoken to the meeting.' },
+        });
+      } catch (e) {
+        this.set({ message: { kind: 'error', text: `Could not speak: ${friendlyError(e)}` } });
+      }
+      item.done();
+    }
+    this.draining = false;
+    this.set({ speaking: false });
+    this.lowerHandLater();
+  }
+
+  private lowerHandLater() {
+    if (!this.handUp) return;
+    clearTimeout(this.handTimer);
+    const lower = () => {
+      this.handUp = false;
+      void this.p.raiseHand?.(false);
+    };
+    // Push-to-sign ends the turn now; hands-free keeps the floor a little while for the next sentence.
+    if (this.handsFreeActive) this.handTimer = setTimeout(lower, TURN_GAP_MS);
+    else lower();
+  }
+
+  /** Send the text in the review box to the meeting as speech. */
   async submit(text = this.snap.review) {
     const t = text.trim();
     if (!t || (this.snap.turn !== 'reviewing' && this.snap.turn !== 'signing')) return;
-    this.set({ turn: 'speaking', review: t, message: null });
-    try {
-      await this.p.speak(speakingLine(this.name, t));
-      void this.p.postChat?.(`${this.name} (via ASL): ${t}`);
-      this.set({ message: { kind: 'success', text: 'Spoken to the meeting.' } });
-    } catch (e) {
-      this.set({ message: { kind: 'error', text: `Could not speak: ${friendlyError(e)}` } });
-    } finally {
-      void this.p.raiseHand?.(false);
-      this.set({ turn: 'ready', signing: [] });
-    }
+    const correction = this.snap.correcting;
+    this.set({ turn: 'ready', review: '', signing: [], correcting: false, message: null });
+    await this.enqueue(t, correction);
+  }
+
+  /** Re-open a line that was already spoken, to say a corrected version. */
+  correct(id: number) {
+    const line = this.snap.spoken.find((l) => l.id === id);
+    if (!line || !['ready', 'reviewing'].includes(this.snap.turn)) return;
+    this.set({ turn: 'reviewing', review: line.text.replace(/^Correction: /, ''), correcting: true, confidence: null, sampleText: false, message: null });
   }
 
   /** Throw the draft away and sign again. */
   resign() {
     if (this.snap.turn !== 'reviewing') return;
-    this.set({ turn: 'ready', review: '', signing: [] });
+    this.set({ turn: 'ready', review: '', signing: [], correcting: false });
     void this.beginSign();
   }
 
@@ -215,8 +324,8 @@ export class Controller {
       this.engine.slrStop();
     }
     if (this.snap.turn === 'signing' || this.snap.turn === 'reviewing') {
-      void this.p.raiseHand?.(false);
-      this.set({ turn: 'ready', review: '', signing: [], message: null });
+      this.set({ turn: 'ready', review: '', signing: [], message: null, correcting: false });
+      if (!this.draining) this.lowerHandLater();
     }
   }
 
@@ -224,21 +333,39 @@ export class Controller {
     this.set({ review: text });
   }
 
+  /** Pause or resume hands-free sign detection by taking the camera away from the session. */
+  async togglePause() {
+    const paused = !this.snap.paused;
+    await this.engine.setVideo?.(paused ? null : this.camera);
+    this.set({ paused, signerActive: false });
+  }
+
   private onSessionState(s: SessionState, d?: unknown) {
     if (s === 'connecting') this.set({ turn: 'connecting' });
     else if (s === 'waiting') this.set({ turn: 'waiting', queuePosition: typeof d === 'number' ? d : null });
     else if (s === 'live') {
       this.set({ turn: 'ready', queuePosition: null, message: null });
+      this.refreshHandsFree();
     } else if (s === 'ended') this.set({ turn: 'off', message: d && d !== 'hung_up' ? { kind: 'error', text: `Session ended: ${String(d)}` } : null });
     else if (s === 'error') this.set({ turn: 'error', message: { kind: 'error', text: String(d ?? 'Connection problem') } });
   }
 
   private onEvent(e: SignSpeakEvent) {
     switch (e.type) {
+      case 'sign_activity_detection.activity':
+      case 'hotsign.activity': {
+        const signing = e.state === 'signing';
+        this.set({ signerActive: signing });
+        if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
+          this.set({ turn: 'signing', signing: [], confidence: null, message: null });
+          void this.announceIfNeeded();
+        }
+        break;
+      }
       case 'slr.transcript.delta': {
         if (this.snap.turn !== 'signing') {
           // Hands-free: sign activity detection started recognition by itself.
-          if (this.settings.handsFree && this.snap.turn === 'ready') this.set({ turn: 'signing' });
+          if (this.handsFreeActive && this.snap.turn === 'ready') this.set({ turn: 'signing' });
           else return;
         }
         const segs: Segment[] = Array.isArray(e.segments) && e.segments.length ? e.segments : [{ text: e.text ?? '', status: 'tentative' }];
@@ -246,26 +373,35 @@ export class Controller {
         break;
       }
       case 'session.admitted':
-        if (e.mode === 'clip') this.set({ clipMode: true });
+        if (e.mode === 'clip') this.set({ clipMode: true, handsFree: false });
         break;
       case 'slr.transcript.done': {
-        if (this.snap.turn !== 'signing' && !this.awaitingDone) return;
+        const handsFreeTurn = this.handsFreeActive && this.snap.turn === 'ready';
+        if (this.snap.turn !== 'signing' && !this.awaitingDone && !handsFreeTurn) return;
+        const manual = this.awaitingDone;
         this.awaitingDone = false;
         const text = String(e.text ?? '').trim();
         if (!text) {
-          this.set({ turn: 'ready', signing: [], message: { kind: 'info', text: 'No signing was recognised. Try again, facing the camera.' } });
-          void this.p.raiseHand?.(false);
+          this.set({ turn: 'ready', signing: [], message: manual ? { kind: 'info', text: 'No signing was recognised. Try again, facing the camera.' } : null });
+          if (!this.draining) this.lowerHandLater();
           return;
         }
-        this.set({
-          turn: 'reviewing',
-          sampleText: !!e.sample,
-          review: text,
-          confidence: typeof e.confidence === 'number' ? e.confidence : null,
-          signing: (e.segments as Segment[]) ?? [{ text, status: 'final' }],
-          message: null,
-        });
-        if (!this.settings.reviewBeforeSpeaking) void this.submit(text);
+        const confidence = typeof e.confidence === 'number' ? e.confidence : null;
+        const unsure = confidence !== null && confidence < MIN_AUTO_CONFIDENCE;
+        if (this.settings.reviewBeforeSpeaking || unsure || e.sample) {
+          // Held for the signer: review is on, IRIS 5 is unsure, or it is only a sample sentence.
+          this.set({
+            turn: 'reviewing',
+            sampleText: !!e.sample,
+            review: text,
+            confidence,
+            signing: (e.segments as Segment[]) ?? [{ text, status: 'final' }],
+            message: unsure && !this.settings.reviewBeforeSpeaking ? { kind: 'info', text: 'IRIS 5 was unsure, so this one waits for you: check it and press Enter.' } : null,
+          });
+          break;
+        }
+        this.set({ turn: 'ready', signing: [], confidence, review: '', message: null });
+        void this.enqueue(text);
         break;
       }
       case 'asr.transcript.delta':
@@ -288,9 +424,10 @@ export class Controller {
       case 'deaftalk.fallback':
         this.set({
           clipMode: true,
+          handsFree: false,
           message: {
             kind: 'info',
-            text: 'The live connection is not available here, so DeafTalk is in clip mode: IRIS 5 reads each signed clip in about 15–35 seconds, and meeting captions are off.',
+            text: 'The live connection is not available here, so DeafTalk is in clip mode: use the Sign button (hands-free needs the live connection). IRIS 5 reads each clip in about 15–35 seconds, and meeting captions are off.',
           },
         });
         break;

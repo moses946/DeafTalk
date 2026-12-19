@@ -20,9 +20,11 @@
 - [ ] Profile A (extension, name "James") joins a Meet. Profile B (no extension) joins the same Meet.
 - [ ] A: the DeafTalk panel appears after joining. **Start DeafTalk** reaches **Ready** (waiting-room position shown if busy).
 - [ ] B talks: A sees captions within about 2 s of each sentence ending, and the avatar signs it.
-- [ ] A keeps Meet muted, presses **Alt+S**: B sees A's hand raised and hears the chime plus “James has something to say.” A's mic goes back to muted.
-- [ ] A signs, presses **Alt+S**, and the text appears for review. Edit a word, press Enter: B hears “James, via ASL: …”. Chat shows “James (via ASL): …”. A's hand goes down.
-- [ ] Cancel and Sign again work; Esc cancels.
-- [ ] Hands-free (settings): signing toward the camera starts and stops recognition by itself.
+- [ ] **Hands-free (default):** A keeps Meet muted and, pressing nothing, signs toward the camera. The panel shows “Signing detected…”, then about 2 s after A stops, B hears the sentence from A's tile (speaking indicator on). Chat shows “James (via ASL): …”. A's mic goes back to muted.
+- [ ] A signs two sentences in a row: both are spoken, in order.
+- [ ] A moves their hands while looking away from the camera (stretching, drinking): nothing is detected. **Pause** stops detection; **Resume** restarts it.
+- [ ] **Correct** on a spoken line: edit it and press Enter; B hears “Correction: …”.
+- [ ] Settings → turn on *Announce me first*: B sees A's hand go up and hears the chime + “James has something to say.” before A's first sentence.
+- [ ] Settings → turn hands-free off: Alt+S starts and finishes signing by hand; with *check each sentence* on, the review box appears and Enter speaks it.
 - [ ] Turn the extension off in settings: Meet works exactly as normal.
 - [ ] Note the latencies: Alt+S (done) → text, Enter → audio on B, B's sentence end → caption, and caption → avatar starts.

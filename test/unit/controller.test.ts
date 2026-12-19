@@ -72,7 +72,8 @@ describe('Controller sign flow', () => {
     c.endSign();
     emit({ type: 'slr.transcript.done', text: 'Yes, I agree.' });
     await Promise.resolve();
-    expect(spoken).toEqual(['James, via ASL: Yes, I agree.']);
+    // No announcement: Meet already shows who is speaking, so the words are said plainly.
+    expect(spoken).toEqual(['Yes, I agree.']);
   });
 
   it('handles empty recognition without speaking', async () => {
@@ -86,14 +87,20 @@ describe('Controller sign flow', () => {
     expect(spoken).toEqual([]);
   });
 
-  it('cancel lowers the hand and stops recognition', async () => {
-    const { c, calls, hand } = setup({ announce: false });
-    await c.connect();
-    await c.beginSign();
-    c.cancel();
-    expect(calls.filter((x) => x === 'slr.stop')).toHaveLength(1);
-    expect(hand).toEqual([false]);
-    expect(c.snap.turn).toBe('ready');
+  it('cancel stops recognition and lowers the hand it raised', async () => {
+    const quiet = setup({ announce: false });
+    await quiet.c.connect();
+    await quiet.c.beginSign();
+    quiet.c.cancel();
+    expect(quiet.calls.filter((x) => x === 'slr.stop')).toHaveLength(1);
+    expect(quiet.hand).toEqual([]); // no announcement, so no hand was raised
+    expect(quiet.c.snap.turn).toBe('ready');
+
+    const loud = setup({ announce: true });
+    await loud.c.connect();
+    await loud.c.beginSign();
+    loud.c.cancel();
+    expect(loud.hand).toEqual([true, false]);
   });
 
   it('hands-free: recognition started by sign activity detection opens a turn', async () => {
@@ -131,5 +138,117 @@ describe('Controller listen flow', () => {
     expect(turns).toContain('waiting');
     await c.disconnect();
     expect(c.snap.turn).toBe('off');
+  });
+});
+
+describe('Controller hands-free (sign activity detection, no review)', () => {
+  const hf = { handsFree: true, reviewBeforeSpeaking: false, announce: false } as const;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it('speaks a sentence plainly with no keys, no announcement and no hand', async () => {
+    const { c, calls, spoken, chat, hand, emit } = setup(hf);
+    await c.connect();
+    expect(c.snap.handsFree).toBe(true);
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    expect(c.snap.turn).toBe('signing');
+    expect(c.snap.signerActive).toBe(true);
+    emit({ type: 'slr.transcript.delta', segments: [{ text: 'Can we', status: 'tentative' }] });
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    emit({ type: 'slr.transcript.done', text: 'Can we go back to the last slide?', confidence: 0.92 });
+    expect(c.snap.turn).toBe('ready'); // listening again straight away
+    await tick();
+    expect(spoken).toEqual(['Can we go back to the last slide?']);
+    expect(chat).toEqual(['James (via ASL): Can we go back to the last slide?']);
+    expect(hand).toEqual([]);
+    expect(calls).not.toContain('slr.start'); // autotrigger, not us
+    expect(c.snap.spoken.map((l) => l.text)).toEqual(['Can we go back to the last slide?']);
+  });
+
+  it('queues back-to-back sentences and speaks them in order', async () => {
+    let release!: () => void;
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    // Hold the first sentence "on air" until we release it.
+    const order: string[] = [];
+    (c as any).p.speak = (t: string) => {
+      order.push(t);
+      return order.length === 1 ? new Promise<void>((r) => (release = r)) : Promise.resolve();
+    };
+    emit({ type: 'slr.transcript.done', text: 'First sentence.', confidence: 0.9 });
+    emit({ type: 'slr.transcript.done', text: 'Second sentence.', confidence: 0.9 });
+    await tick();
+    expect(order).toEqual(['First sentence.']);
+    expect(c.snap.speaking).toBe(true);
+    release();
+    await tick();
+    await tick();
+    expect(order).toEqual(['First sentence.', 'Second sentence.']);
+    expect(c.snap.speaking).toBe(false);
+    void spoken;
+  });
+
+  it('holds an unsure sentence for the signer instead of speaking it', async () => {
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    emit({ type: 'slr.transcript.done', text: 'This is the last slide.', confidence: 0.58 });
+    expect(c.snap.turn).toBe('reviewing');
+    expect(c.snap.message?.text).toMatch(/unsure/);
+    await tick();
+    expect(spoken).toEqual([]);
+    await c.submit('Can we go back to the last slide?');
+    expect(spoken).toEqual(['Can we go back to the last slide?']);
+  });
+
+  it('Correct re-opens a spoken line and says the correction', async () => {
+    const { c, spoken, chat, emit } = setup(hf);
+    await c.connect();
+    emit({ type: 'slr.transcript.done', text: 'Revenue is up two percent.', confidence: 0.9 });
+    await tick();
+    c.correct(c.snap.spoken[0].id);
+    expect(c.snap.turn).toBe('reviewing');
+    expect(c.snap.correcting).toBe(true);
+    await c.submit('Revenue is up twelve percent.');
+    expect(spoken[1]).toBe('Correction: Revenue is up twelve percent.');
+    expect(chat[1]).toBe('James (via ASL, correction): Revenue is up twelve percent.');
+  });
+
+  it('with announce on: one announcement per turn, and the first line carries the name', async () => {
+    let t = 1_000_000;
+    const { c, spoken, hand, emit } = setup({ ...hf, announce: true });
+    (c as any).now = () => t;
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await tick();
+    await tick();
+    emit({ type: 'slr.transcript.done', text: 'Quick question.', confidence: 0.9 });
+    await tick();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    emit({ type: 'slr.transcript.done', text: 'About the budget.', confidence: 0.9 });
+    await tick();
+    await tick();
+    expect(spoken).toEqual(['James has something to say.', 'James, via ASL: Quick question.', 'About the budget.']);
+    expect(hand).toEqual([true]);
+    t += 31_000; // a new turn later on is announced again
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await tick();
+    await tick();
+    expect(spoken.at(-1)).toBe('James has something to say.');
+  });
+
+  it('pausing takes the camera away from the session; clip mode turns hands-free off', async () => {
+    const { c, emit } = setup(hf);
+    const videos: unknown[] = [];
+    (c as any).engine.setVideo = async (v: unknown) => void videos.push(v);
+    await c.connect();
+    await c.togglePause();
+    expect(videos).toEqual([null]);
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    expect(c.snap.turn).toBe('ready'); // paused: ignored
+    await c.togglePause();
+    expect(c.snap.paused).toBe(false);
+    emit({ type: 'deaftalk.fallback', reason: 'blocked' });
+    expect(c.snap.handsFree).toBe(false);
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    expect(c.snap.turn).toBe('ready');
   });
 });

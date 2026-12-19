@@ -91,6 +91,22 @@ export class MockEngine implements Engine {
 
   async setAudio() {}
 
+  /** Sample hands-free turn, as Sign Activity Detection with autotrigger would drive it. */
+  simulateHandsFree(sentence = this.script.signed[0], confidence = 0.93) {
+    this.h.onEvent({ type: 'sign_activity_detection.activity', state: 'signing' });
+    const words = sentence.split(' ');
+    words.forEach((_, i) =>
+      this.later(350 * (i + 1), () =>
+        this.h.onEvent({ type: 'slr.transcript.delta', segments: [{ id: 's1', text: words.slice(0, i + 1).join(' '), status: 'tentative' }] }),
+      ),
+    );
+    const end = 350 * words.length + 400;
+    this.later(end, () => this.h.onEvent({ type: 'sign_activity_detection.activity', state: 'idle' }));
+    this.later(end + 1900, () =>
+      this.h.onEvent({ type: 'slr.transcript.done', text: sentence, confidence, segments: [{ id: 's1', text: sentence, status: 'final' }] }),
+    );
+  }
+
   /** Mock speech recognition: the demo calls this when a sample colleague line plays. */
   hear(text: string, durationMs = 2500) {
     const words = text.split(' ');

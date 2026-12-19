@@ -29,32 +29,33 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     const clip = await panel.locator('video.dt-avatar').evaluate((v) => v.currentSrc);
     assert.match(clip, /media\/sign1\.mp4$/);
 
-    // Sign: announce, sample recognition, review, speak.
+    // Sign: sample signer -> IRIS 5 (about 20 s) -> spoken straight away (review is off).
     await panel.getByRole('button', { name: '🤟 Sign' }).click();
-    await page.locator('#you-label', { hasText: '✋' }).waitFor();
-    await page.waitForTimeout(4000);
+    await page.waitForTimeout(3000);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-signing.png') });
     await panel.getByRole('button', { name: /Done signing/ }).click();
+    // If IRIS 5 was unavailable, the labelled sample sentence waits for review: send it.
+    const spokenLine = panel.locator('.dt-spoken li').first();
     const review = panel.getByRole('textbox', { name: 'Check before it is spoken' });
-    // The sample signer clip goes to IRIS 5 for real (about 20 s); without a key, a labelled sample is shown.
-    await review.waitFor({ timeout: 90_000 });
-    const confidence = await panel.locator('.dt-confidence').textContent();
-    console.log('review:', await review.inputValue(), '|', confidence);
-    if (process.env.EXPECT_IRIS) {
-      assert.match(confidence, /IRIS 5 confidence: \d+%/);
-      assert.match(await review.inputValue(), /go back to the last slide/i);
+    await Promise.race([spokenLine.waitFor({ timeout: 90_000 }), review.waitFor({ timeout: 90_000 })]);
+    if (await review.isVisible()) {
+      console.log('held for review:', await panel.locator('.dt-confidence').textContent());
+      assert.ok(!process.env.EXPECT_IRIS, 'IRIS 5 should have answered');
+      await review.press('Enter');
     }
+    await spokenLine.waitFor({ timeout: 20_000 });
+    await page.waitForFunction(() => !window.__demo.controller.snap.speaking, null, { timeout: 20_000 });
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
-    await panel.getByRole('button', { name: '🔊 Speak to meeting' }).click();
-    await panel.locator('.dt-message', { hasText: 'Spoken to the meeting.' }).waitFor({ timeout: 20_000 });
     const heard = await page.locator('#heard li').allTextContents();
-    assert.equal(heard[0], '🔊 James has something to say.');
-    assert.match(heard[1], /^🔊 James, via ASL: .*slide/i);
+    console.log('heard:', heard);
+    assert.equal(heard.length, 1, 'no announcement by default');
+    assert.match(heard[0], /^🔊 .*slide/i);
+    if (process.env.EXPECT_IRIS) assert.match(heard[0], /go back to the last slide/i);
     // Sound really played: Sign-Speak audio (not the browser voice), at a real level.
     const played = await page.evaluate(() => window.__demo.played);
     const peak = await page.evaluate(() => window.__demo.peak());
     console.log({ played, peak });
-    assert.ok(played.length >= 2 && played.every((p) => !p.startsWith('browser-voice')), 'Sign-Speak audio played');
+    assert.ok(played.length >= 1 && played.every((p) => !p.startsWith('browser-voice')), 'Sign-Speak audio played');
     assert.ok(peak > 0.02, `speech audio level ${peak}`);
 
     // Accessibility: whole page, panel included.

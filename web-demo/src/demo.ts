@@ -45,7 +45,7 @@ let clip: ClipEngine | null = null;
 let camera: MediaStream | null = null;
 
 function settings(): Settings {
-  return { name: nameInput.value, announce: true, reviewBeforeSpeaking: true, handsFree: false, autoSlg: mode === 'sample' ? 'off' : 'detect' };
+  return { name: nameInput.value, announce: false, reviewBeforeSpeaking: false, handsFree: mode === 'live', autoSlg: mode === 'sample' ? 'off' : 'detect' };
 }
 
 const played: string[] = [];
@@ -101,11 +101,12 @@ const platform: Platform = {
       slrStop: () => rt.slrStop(),
       sign: (t) => rt.sign(t),
       setAudio: (t) => rt.setAudio(t),
+      setVideo: (t) => rt.setVideo(t),
     };
     return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
   },
   async mint() {
-    return (await api('/api/session', { model: 'iris.5.glance' })).json();
+    return (await api('/api/session', { model: 'iris.5.glance', handsFree: true })).json();
   },
   async getCamera() {
     if (mode === 'sample') return null;

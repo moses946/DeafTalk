@@ -159,6 +159,17 @@
 .dt-seg[data-status='tentative'] { color: var(--dt-text-secondary); }
 .dt-seg[data-status='final'] { font-weight: 700; }
 
+.dt-handsfree {
+  display: flex; align-items: center; gap: 8px; justify-content: space-between;
+  border: 2px solid var(--dt-border); border-radius: var(--dt-radius); padding: 6px 10px; font-weight: 700;
+}
+.dt-handsfree[data-active='true'] { border-color: var(--dt-primary); border-width: 3px; }
+.dt-speaking { margin: 0; font-weight: 700; color: var(--dt-success); }
+.dt-btn-small { min-height: 44px; padding: 4px 12px; font-size: 15px; box-shadow: none; }
+.dt-spoken-title { font-size: 15px; margin: 0 0 4px; }
+.dt-spoken ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.dt-spoken li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+
 .dt-review label { font-weight: 700; display: block; margin-bottom: 4px; }
 .dt-review textarea {
   width: 100%;

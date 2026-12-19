@@ -17,7 +17,7 @@ const EXT = resolve('dist/extension');
 const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
 const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
 
-async function launch() {
+async function launch(settings = {}) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
     channel: 'chromium', // the full headless browser, which can load extensions
@@ -34,9 +34,18 @@ async function launch() {
   let [sw] = ctx.serviceWorkers();
   sw ??= await ctx.waitForEvent('serviceworker');
   await sw.evaluate(
-    (server) =>
-      chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: true, announce: true, reviewBeforeSpeaking: true, includeMic: false }),
-    SERVER,
+    ([server, extra]) =>
+      chrome.storage.sync.set({
+        name: 'James',
+        serverUrl: server,
+        sampleMode: true,
+        announce: true,
+        reviewBeforeSpeaking: true,
+        handsFree: false,
+        includeMic: false,
+        ...extra,
+      }),
+    [SERVER, settings],
   );
   // The options page opens on install; close it.
   for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
@@ -122,6 +131,39 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
   }
 });
 
+// Hands-free with the shipped defaults: no keys pressed, no review, no announcement.
+test('hands-free (default settings): signing detected -> spoken into the mic, no keys', { timeout: 120_000 }, async () => {
+  // Only the name, server and sample mode are set; everything else is the extension's default.
+  const ctx = await launch({ announce: undefined, reviewBeforeSpeaking: undefined, handsFree: undefined });
+  try {
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 10_000 });
+    await panel(page).getByText('Hands-free on: just sign toward the camera.').waitFor();
+    await page.getByRole('button', { name: 'Turn off microphone' }).click(); // the signer keeps Meet muted
+
+    const t0 = await page.evaluate(() => performance.now());
+    await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('Can we go back to the last slide?'));
+    await panel(page).getByText('Signing detected…').waitFor({ timeout: 5000 });
+    await panel(page).locator('.dt-spoken li', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 20_000 });
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__meetLog.lastIndexOf('mic-off') > window.__meetLog.lastIndexOf('mic-on'), null, { timeout: 5000 });
+
+    const loud = maxRms(await page.evaluate(() => window.__levels), t0);
+    const meetLog = await page.evaluate(() => window.__meetLog);
+    console.log({ loud, meetLog });
+    assert.ok(loud > 0.02, `speech left the mic (${loud})`);
+    assert.ok(meetLog.includes('chat:James (via ASL): Can we go back to the last slide?'));
+    assert.ok(!meetLog.includes('hand-up'), 'no hand raised by default');
+    assert.equal(meetLog.filter((e) => e === 'mic-on').length, 1, 'one unmute for the sentence');
+  } finally {
+    await ctx.close();
+  }
+});
+
 // Real recognition through the extension: a fake camera plays an ASL clip (IRIS_CAM, a .y4m),
 // sample mode is off, and IRIS 5 must read it. Where the live session can't connect (as in a
 // sandbox), this also proves the automatic fallback to clip mode.
@@ -143,7 +185,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
     await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
     let [sw] = ctx.serviceWorkers();
     sw ??= await ctx.waitForEvent('serviceworker');
-    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false }), SERVER);
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false, reviewBeforeSpeaking: true }), SERVER);
     for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && console.log('[page]', m.text()));

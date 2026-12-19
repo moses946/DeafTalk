@@ -175,6 +175,7 @@ declare global {
         slrStop: () => rt.slrStop(),
         sign: (t) => rt.sign(t),
         setAudio: (t) => rt.setAudio(t),
+        setVideo: (t) => rt.setVideo(t),
       };
       // If the live session can't connect (firewall, network), fall back to clip mode.
       return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);

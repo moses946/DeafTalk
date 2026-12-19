@@ -59,7 +59,8 @@ export function buildSession(opts: SessionOptions = {}): {
   const avatar: AvatarId = (AVATARS as readonly string[]).includes(opts.avatar ?? '')
     ? (opts.avatar as AvatarId)
     : 'v2-subject-2';
-  const handsFree = opts.handsFree ?? false;
+  // Hands-free by default: Sign Activity Detection starts and stops recognition by itself.
+  const handsFree = opts.handsFree ?? true;
   const background = opts.background && HEX.test(opts.background) ? opts.background : '#F3F2F1';
 
   const session: RealtimeSessionConfig = {

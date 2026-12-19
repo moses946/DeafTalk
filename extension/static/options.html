@@ -9,7 +9,7 @@
 <body class="dt-root">
   <main class="wrap">
     <h1>🤟 DeafTalk settings</h1>
-    <p class="lead">DeafTalk adds a panel to Google Meet. Press <kbd>Alt</kbd>+<kbd>S</kbd> or the Sign button, sign to your camera, check the text, and the meeting hears it. What others say is shown as captions and signed by an avatar.</p>
+    <p class="lead">DeafTalk adds a panel to Google Meet. Just sign toward your camera: DeafTalk notices when you start and stop, and the meeting hears your words. What others say is shown as captions and signed by an avatar.</p>
 
     <form id="form" novalidate>
       <fieldset>
@@ -27,9 +27,9 @@
 
       <fieldset>
         <legend>Signing</legend>
-        <div class="check"><input type="checkbox" id="announce" name="announce"><label for="announce">Announce me first (“James has something to say”), raise my hand, and play a chime</label></div>
-        <div class="check"><input type="checkbox" id="reviewBeforeSpeaking" name="reviewBeforeSpeaking"><label for="reviewBeforeSpeaking">Let me check the text before it is spoken (recommended)</label></div>
-        <div class="check"><input type="checkbox" id="handsFree" name="handsFree"><label for="handsFree">Hands-free: start and stop automatically when I sign toward the camera</label></div>
+        <div class="check"><input type="checkbox" id="announce" name="announce"><label for="announce">Announce me first (“James has something to say”), raise my hand, and play a chime. Off by default: your voice comes from your own Meet tile, so Meet already shows who is speaking.</label></div>
+        <div class="check"><input type="checkbox" id="reviewBeforeSpeaking" name="reviewBeforeSpeaking"><label for="reviewBeforeSpeaking">Let me check each sentence before it is spoken. When off, DeafTalk still holds a sentence for you if IRIS 5 is unsure, and you can correct anything already said.</label></div>
+        <div class="check"><input type="checkbox" id="handsFree" name="handsFree"><label for="handsFree">Hands-free: start and stop automatically when I sign toward the camera (Sign-Speak Sign Activity Detection)</label></div>
         <div class="check"><input type="checkbox" id="includeMic" name="includeMic"><label for="includeMic">Also send my real microphone sound</label></div>
 
         <label for="model">Recognition model</label>
