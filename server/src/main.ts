@@ -1,0 +1,21 @@
+import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
+import { createApp } from './app.ts';
+import { createSignSpeak } from '../../shared/src/signspeak.ts';
+
+const apiKey = process.env.SIGN_SPEAK_API_KEY;
+if (!apiKey) {
+  console.error('SIGN_SPEAK_API_KEY is not set. Put your Sign-Speak secret key (s8k_sk_...) in the environment.');
+  process.exit(1);
+}
+
+const app = createApp({
+  signspeak: createSignSpeak({ apiKey, baseUrl: process.env.SIGN_SPEAK_BASE_URL }),
+  allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+});
+
+// The judge web demo is served from the same origin as the API.
+app.use('/*', serveStatic({ root: './dist/web-demo' }));
+
+const port = Number(process.env.PORT ?? 8787);
+serve({ fetch: app.fetch, port }, () => console.log(`DeafTalk server on http://localhost:${port}`));

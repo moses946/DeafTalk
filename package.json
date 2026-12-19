@@ -1,0 +1,33 @@
+{
+  "name": "deaftalk",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DeafTalk: a two-way ASL voice for Deaf participants in Google Meet, powered by Sign-Speak IRIS 5",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "tsx watch server/src/main.ts",
+    "start": "tsx server/src/main.ts",
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "e2e": "npm run build && node --test test/e2e/",
+    "smoke": "node scripts/live-smoke.mjs"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.13",
+    "hono": "^5.0.3",
+    "tsx": "^4.23.16"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
+    "axe-core": "^4.14.1",
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
