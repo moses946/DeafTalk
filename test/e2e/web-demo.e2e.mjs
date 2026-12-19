@@ -8,7 +8,10 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
 
 test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
-  const browser = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
+  const browser = await chromium.launch({
+    args: ['--autoplay-policy=no-user-gesture-required'],
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+  });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 });
     const errors = [];

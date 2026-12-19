@@ -89,3 +89,17 @@ Sources: Meet release notes; the add-ons overview, collaborate and publish guide
 - **Delivery:** a Chrome extension inside Meet (floating panel, mic injection, tab capture). The Meet add-on is deferred and the Media API is rejected.
 - **Speech to sign:** we relay `asr.transcript.done` to `slg.render` ourselves; this is the primary path. Experiment: if the avatar turns out to sign `asr` speech automatically (sign-on-call saw this in testing), the `AUTO_SLG` flag switches our relay off so nothing is signed twice.
 - **Sign to speech:** the `slr` final text is reviewed by the signer, then `/audio/speech`, then played into Meet's mic through a WebAudio mix, preceded by "<name> has something to say".
+
+## 7. Build log (19 Dec)
+- Live API checks from the build container:
+  - `GET /v1/models` and `/v1/avatars` work.
+  - Client-secret minting for an `slr+asr+slg` session works.
+  - `/v1/audio/speech` works (8.9 KB MP3).
+  - `/v1/sign/generations` works (`slg.3.md` REST supports **720p only**; a 2.8 s clip took about 10 s).
+- The realtime WebRTC call could **not** be exercised from the build container: its network proxy injects the saved secret key into every request to api.sign-speak.com, replacing the browser's client secret. This doesn't affect real users. The live latency numbers still need a run from a normal machine (`scripts/spike/run-spike.mjs`) or the real-Meet checklist.
+- E2E (Chromium, mock Meet, extension loaded):
+  - real Sign-Speak TTS measured leaving the mic track over WebRTC (RMS 0.228 against 0.0000024 silence)
+  - one unmute per spoken line
+  - hand up and down, and the chat line
+  - zero axe-core WCAG 2.2 AA violations
+- Deployed: https://deaftalk-hbc0.onrender.com (Render, free plan, auto-deploys `feat/deaftalk`).
