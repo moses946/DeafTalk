@@ -88,14 +88,29 @@ const platform: Platform = {
   meetingAudio: () => (mode === 'live' ? meetDest.stream.getAudioTracks()[0] : null),
   async speak(text) {
     addHeard(text);
-    const r = await api('/api/speak', { text, voice: 'default-male' });
-    await mixer.play(await r.arrayBuffer());
+    try {
+      const r = await api('/api/speak', { text, voice: 'default-male' });
+      await mixer.play(await r.arrayBuffer());
+    } catch {
+      // Sign-Speak speech unavailable (no key, quota): use the browser's own voice instead.
+      await browserVoice(text);
+    }
   },
   chime: () => mixer.chime(),
   raiseHand: (up) => {
     $('you-label').textContent = `${nameInput.value || 'You'} (you)${up ? ' ✋' : ''}`;
   },
 };
+
+function browserVoice(text: string): Promise<void> {
+  return new Promise((resolve) => {
+    if (!('speechSynthesis' in window)) return resolve();
+    const u = new SpeechSynthesisUtterance(text);
+    u.onend = u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+    setTimeout(resolve, 15_000);
+  });
+}
 
 function build() {
   void controller?.disconnect();

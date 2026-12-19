@@ -1,16 +1,21 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app.ts';
-import { createSignSpeak } from '../../shared/src/signspeak.ts';
+import { SignSpeakError, createSignSpeak, type SignSpeak } from '../../shared/src/signspeak.ts';
 
 const apiKey = process.env.SIGN_SPEAK_API_KEY;
 if (!apiKey) {
-  console.error('SIGN_SPEAK_API_KEY is not set. Put your Sign-Speak secret key (s8k_sk_...) in the environment.');
-  process.exit(1);
+  console.warn('SIGN_SPEAK_API_KEY is not set: the web demo is served, and the API answers 503 until the key is added.');
 }
+const notConfigured = (): never => {
+  throw new SignSpeakError(503, 'not_configured', 'The DeafTalk server has no Sign-Speak key yet.');
+};
+const unconfigured: SignSpeak = { clientSecret: async () => notConfigured(), speech: async () => notConfigured() };
 
 const app = createApp({
-  signspeak: createSignSpeak({
+  signspeak: !apiKey
+    ? unconfigured
+    : createSignSpeak({
     apiKey,
     baseUrl: process.env.SIGN_SPEAK_BASE_URL,
     authHeader: process.env.SIGN_SPEAK_AUTH_HEADER === 'x-api-key' ? 'x-api-key' : 'bearer',
