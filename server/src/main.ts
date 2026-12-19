@@ -10,7 +10,11 @@ if (!apiKey) {
 }
 
 const app = createApp({
-  signspeak: createSignSpeak({ apiKey, baseUrl: process.env.SIGN_SPEAK_BASE_URL }),
+  signspeak: createSignSpeak({
+    apiKey,
+    baseUrl: process.env.SIGN_SPEAK_BASE_URL,
+    authHeader: process.env.SIGN_SPEAK_AUTH_HEADER === 'x-api-key' ? 'x-api-key' : 'bearer',
+  }),
   allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
 });
 

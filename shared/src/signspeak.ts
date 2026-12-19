@@ -7,6 +7,12 @@ import type { RealtimeSessionConfig } from './session-config.ts';
 export interface SignSpeakOptions {
   apiKey: string;
   baseUrl?: string;
+  /**
+   * How the secret key is sent. Sign-Speak accepts `Authorization: Bearer` (default) or the
+   * legacy `X-API-Key` header. X-API-Key leaves the Authorization header free, which matters
+   * behind proxies that inject credentials into Authorization.
+   */
+  authHeader?: 'bearer' | 'x-api-key';
   fetch?: typeof fetch;
 }
 
@@ -26,12 +32,13 @@ export interface ClientSecret {
   ice_servers: RTCIceServer[];
 }
 
-export function createSignSpeak({ apiKey, baseUrl = 'https://api.sign-speak.com/v1', fetch: f = fetch }: SignSpeakOptions) {
+export function createSignSpeak({ apiKey, baseUrl = 'https://api.sign-speak.com/v1', fetch: f = (...a) => fetch(...a), authHeader = 'bearer' }: SignSpeakOptions) {
+  const auth: Record<string, string> = authHeader === 'x-api-key' ? { 'X-API-Key': apiKey } : { Authorization: `Bearer ${apiKey}` };
   async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
     const res = await f(`${baseUrl}${path}`, {
       method,
       headers: {
-        Authorization: `Bearer ${apiKey}`,
+        ...auth,
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...headers,
       },

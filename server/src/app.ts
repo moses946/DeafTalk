@@ -26,8 +26,9 @@ export function createApp(opts: AppOptions) {
   const speakLimit = new RateLimiter(opts.limits?.speakPerMinute ?? 30, 60_000, now);
   const allowed = new Set(opts.allowedOrigins ?? []);
 
-  function originOk(origin: string | undefined): boolean {
-    if (!origin) return true; // same-origin navigation, curl, server-to-server
+  function originOk(origin: string | undefined, self: string): boolean {
+    if (!origin) return true; // curl, server-to-server
+    if (origin === self) return true; // the web demo served by this same server
     if (allowed.has(origin)) return true;
     if (opts.allowExtensions !== false && origin.startsWith('chrome-extension://')) return true;
     return false;
@@ -35,7 +36,7 @@ export function createApp(opts: AppOptions) {
 
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
-    if (!originOk(origin)) return c.json({ error: { code: 'origin_not_allowed', message: 'Origin not allowed' } }, 403);
+    if (!originOk(origin, selfOrigin(c.req.url, c.req.header('x-forwarded-proto')))) return c.json({ error: { code: 'origin_not_allowed', message: 'Origin not allowed' } }, 403);
     if (origin) {
       c.header('Access-Control-Allow-Origin', origin);
       c.header('Vary', 'Origin');
@@ -94,6 +95,13 @@ export function createApp(opts: AppOptions) {
   });
 
   return app;
+}
+
+function selfOrigin(url: string, forwardedProto?: string): string {
+  const u = new URL(url);
+  // Behind a TLS-terminating proxy (Render, Fly) the app sees http.
+  if (forwardedProto) u.protocol = `${forwardedProto.split(',')[0].trim()}:`;
+  return u.origin;
 }
 
 function upstream(c: { json: (b: unknown, s: number) => Response }, e: unknown): Response {

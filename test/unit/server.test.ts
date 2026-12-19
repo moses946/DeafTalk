@@ -57,6 +57,12 @@ describe('POST /api/session', () => {
     expect((await post('/api/session', {}, 'https://demo.example')).status).toBe(200);
   });
 
+  it('allows the web demo served from the same origin', async () => {
+    const { post } = setup();
+    // app.request() uses http://localhost as the base URL.
+    expect((await post('/api/session', {}, 'http://localhost')).status).toBe(200);
+  });
+
   it('rate-limits session minting', async () => {
     const { post } = setup(undefined, { sessionPerMinute: 2 });
     expect((await post('/api/session', {})).status).toBe(200);

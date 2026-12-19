@@ -30,6 +30,9 @@ export interface RealtimeSessionConfig {
   modalities: Array<'slr' | 'asr' | 'slg'>;
   slr: {
     model: SlrModel;
+    /** Preview: lock phrases while the user is still signing. */
+    continuous: boolean;
+    eagerness: 'balanced';
     interim: { model: 'iris.5.glimpse'; rate_hz: number };
     sign_activity_detection?: { enabled: boolean; autotrigger: boolean };
   };
@@ -63,6 +66,8 @@ export function buildSession(opts: SessionOptions = {}): {
     modalities: ['slr', 'asr', 'slg'],
     slr: {
       model,
+      continuous: true,
+      eagerness: 'balanced',
       interim: { model: 'iris.5.glimpse', rate_hz: 3 },
       ...(handsFree ? { sign_activity_detection: { enabled: true, autotrigger: true } } : {}),
     },
