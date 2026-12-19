@@ -95,6 +95,8 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
       });
 
     const loud = maxRms(await page.evaluate(() => window.__levels), tSign);
+    // Posting to chat runs alongside speech (opening Meet's chat panel takes a moment).
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 }).catch(() => {});
     const meetLog = await page.evaluate(() => window.__meetLog);
     console.log({ quiet, loud, meetLog });
     assert.ok(loud > 0.02 && loud > quiet * 4, `speech should leave the mic track (quiet ${quiet}, loud ${loud})`);

@@ -103,3 +103,13 @@ Sources: Meet release notes; the add-ons overview, collaborate and publish guide
   - hand up and down, and the chat line
   - zero axe-core WCAG 2.2 AA violations
 - Deployed: https://deaftalk-hbc0.onrender.com (Render, free plan, auto-deploys `feat/deaftalk`).
+
+## 8. Concrete IRIS 5 recognition results (19 Dec, live API)
+| Input | Path | IRIS 5 output | Confidence | Time |
+|---|---|---|---|---|
+| Sign-Speak avatar signing "Can we go back to the last slide?" | `scripts/iris-check.mjs` → `POST /v1/sign/translations` (`iris.5.glance`, inline) | "Can we go back to the last slide?" (exact) | 0.98 | 19.6 s |
+| Real human signer: a 316×180 crop of Sign-Speak's docs video; ground truth from their app: "Hello, how are you feeling today? How's your day been so far? Can you tell me more about your plans for the weekend?" | same | "Hello, how are you feeling today? Tell me more about your plans for the weekend." (2 of 3 sentences, 74 % word overlap) | 0.89 | 33.5 s |
+| Web demo sample signer (360p re-encode) | demo → `/api/recognize` → IRIS 5 | "Can we go back to the last slide?" | 0.90 | about 20 s |
+| Extension in Chromium, fake camera looping the clip, live session unavailable → automatic clip mode | camera → MediaRecorder MP4 → `/api/recognize` → IRIS 5 → review → `tts.1` → Meet mic | "This is the last slide. Can we go back to the last one?" (the recording crossed the clip's loop point) | 0.58, flagged low in the UI | 13.9 s after "Done" |
+
+Finding: Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"). DeafTalk records **MP4** (Chrome supports `video/mp4;codecs=avc1`).
