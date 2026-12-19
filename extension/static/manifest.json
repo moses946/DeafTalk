@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "DeafTalk for Google Meet",
+  "short_name": "DeafTalk",
+  "version": "0.1.0",
+  "description": "A two-way ASL voice in Google Meet: sign to speak to the meeting, and see the meeting signed by an avatar. Powered by Sign-Speak IRIS 5.",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "host_permissions": ["https://meet.google.com/*", "https://api.sign-speak.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_start",
+      "world": "ISOLATED"
+    },
+    {
+      "matches": ["https://meet.google.com/*"],
+      "js": ["main-world.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "action": { "default_title": "DeafTalk settings" },
+  "options_page": "options.html",
+  "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

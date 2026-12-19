@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DeafTalk settings</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="dt-root">
+  <main class="wrap">
+    <h1>🤟 DeafTalk settings</h1>
+    <p class="lead">DeafTalk adds a panel to Google Meet. Press <kbd>Alt</kbd>+<kbd>S</kbd> or the Sign button, sign to your camera, check the text, and the meeting hears it. What others say is shown as captions and signed by an avatar.</p>
+
+    <form id="form" novalidate>
+      <fieldset>
+        <legend>About you</legend>
+        <label for="name">Your name, as the meeting will hear it</label>
+        <p class="hint" id="name-hint">For example “James”. The meeting hears “James has something to say.”</p>
+        <input id="name" name="name" autocomplete="name" aria-describedby="name-hint" required maxlength="40">
+
+        <label for="voice">Voice</label>
+        <select id="voice" name="voice">
+          <option value="default-female">Female voice</option>
+          <option value="default-male">Male voice</option>
+        </select>
+      </fieldset>
+
+      <fieldset>
+        <legend>Signing</legend>
+        <div class="check"><input type="checkbox" id="announce" name="announce"><label for="announce">Announce me first (“James has something to say”), raise my hand, and play a chime</label></div>
+        <div class="check"><input type="checkbox" id="reviewBeforeSpeaking" name="reviewBeforeSpeaking"><label for="reviewBeforeSpeaking">Let me check the text before it is spoken (recommended)</label></div>
+        <div class="check"><input type="checkbox" id="handsFree" name="handsFree"><label for="handsFree">Hands-free: start and stop automatically when I sign toward the camera</label></div>
+        <div class="check"><input type="checkbox" id="includeMic" name="includeMic"><label for="includeMic">Also send my real microphone sound</label></div>
+
+        <label for="model">Recognition model</label>
+        <select id="model" name="model">
+          <option value="iris.5.glance">IRIS 5 Glance: fastest (about 2 seconds)</option>
+          <option value="iris.5.view">IRIS 5 View: balanced</option>
+          <option value="iris.5.gaze">IRIS 5 Gaze: most accurate (about 3.5 seconds)</option>
+        </select>
+      </fieldset>
+
+      <fieldset>
+        <legend>Avatar and captions</legend>
+        <label for="avatar">Avatar</label>
+        <select id="avatar" name="avatar">
+          <option value="v2-subject-2">Signer 2</option>
+          <option value="v2-subject-1">Signer 1</option>
+          <option value="v2-subject-3">Signer 3</option>
+        </select>
+
+        <label for="captionSize">Caption size: <output id="captionSizeOut" for="captionSize">24</output> px</label>
+        <input type="range" id="captionSize" name="captionSize" min="18" max="40" step="2">
+
+        <label for="autoSlg">How the avatar follows the meeting</label>
+        <select id="autoSlg" name="autoSlg">
+          <option value="detect">Automatic (recommended)</option>
+          <option value="off">Always relay each sentence</option>
+          <option value="on">Let Sign-Speak sign speech by itself</option>
+        </select>
+      </fieldset>
+
+      <fieldset>
+        <legend>Connection</legend>
+        <label for="serverUrl">DeafTalk server address</label>
+        <p class="hint" id="server-hint">The server holds the Sign-Speak key. Use the hosted demo server, or your own.</p>
+        <input id="serverUrl" name="serverUrl" type="url" inputmode="url" aria-describedby="server-hint" required>
+        <div class="check"><input type="checkbox" id="sampleMode" name="sampleMode"><label for="sampleMode">Sample mode: walk through DeafTalk with scripted sample sentences (no camera recognition, no credits)</label></div>
+        <div class="check"><input type="checkbox" id="enabled" name="enabled"><label for="enabled">DeafTalk is on in Google Meet</label></div>
+      </fieldset>
+
+      <div class="actions">
+        <button class="dt-btn dt-btn-primary" type="submit">Save settings</button>
+      </div>
+      <p id="status" role="status" class="status"></p>
+    </form>
+
+    <section aria-labelledby="privacy">
+      <h2 id="privacy">Privacy</h2>
+      <p>Your camera video and the meeting audio go to Sign-Speak only while the DeafTalk panel is on. DeafTalk stores no video, audio or transcripts. DeafTalk is not a replacement for a qualified sign language interpreter; for important meetings, book one.</p>
+    </section>
+  </main>
+  <script type="module" src="options.js"></script>
+</body>
+</html>

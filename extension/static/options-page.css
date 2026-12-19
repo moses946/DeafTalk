@@ -1,0 +1,18 @@
+body { margin: 0; background: var(--dt-bg); color: var(--dt-text); }
+.wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 32px; margin: 0 0 8px; }
+h2 { font-size: 24px; }
+.lead { font-size: 19px; }
+fieldset { border: 2px solid var(--dt-border); border-radius: var(--dt-radius); margin: 0 0 20px; padding: 12px 16px 16px; }
+legend { font-weight: 700; font-size: 20px; padding: 0 6px; }
+label { display: block; font-weight: 700; margin: 14px 0 4px; }
+.hint { margin: 0 0 6px; color: var(--dt-text-secondary); }
+input:not([type=checkbox]):not([type=range]), select {
+  font: inherit; font-size: 18px; width: 100%; max-width: 480px; padding: 8px; color: var(--dt-text); background: var(--dt-bg);
+  border: 2px solid var(--dt-text); border-radius: 4px; min-height: 44px;
+}
+input[type=range] { width: 100%; max-width: 480px; min-height: 44px; }
+.check { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0; }
+.check input { width: 28px; height: 28px; flex: none; margin: 0; accent-color: var(--dt-primary); }
+.check label { margin: 2px 0 0; font-weight: 400; }
+.status { font-weight: 700; min-height: 1.4em; }

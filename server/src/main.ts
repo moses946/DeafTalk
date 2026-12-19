@@ -15,7 +15,8 @@ const app = createApp({
     baseUrl: process.env.SIGN_SPEAK_BASE_URL,
     authHeader: process.env.SIGN_SPEAK_AUTH_HEADER === 'x-api-key' ? 'x-api-key' : 'bearer',
   }),
-  allowedOrigins: (process.env.ALLOWED_ORIGINS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+  // Meet is where the extension's content script runs; its requests carry Meet's origin.
+  allowedOrigins: ['https://meet.google.com', ...(process.env.ALLOWED_ORIGINS ?? '').split(',')].map((s) => s.trim()).filter(Boolean),
 });
 
 // The judge web demo is served from the same origin as the API.

@@ -36,6 +36,8 @@ export interface StartOptions {
   audioTrack?: MediaStreamTrack | null;
   baseUrl?: string;
   fetch?: typeof fetch;
+  /** Create the peer connection (lets a page hook use the unhooked constructor). */
+  createPeerConnection?: (config: RTCConfiguration) => RTCPeerConnection;
 }
 
 const DEFAULT_BASE = 'https://api.sign-speak.com';
@@ -78,7 +80,8 @@ export class RealtimeSession {
     const minted = await opts.mint();
     this.secret = minted.client_secret;
 
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: minted.ice_servers ?? [] }));
+    const config: RTCConfiguration = { iceServers: minted.ice_servers ?? [] };
+    const pc = (this.pc = opts.createPeerConnection ? opts.createPeerConnection(config) : new RTCPeerConnection(config));
     const dc = (this.dc = pc.createDataChannel('sign-speak-events'));
     dc.onmessage = (m) => this.onMessage(m.data);
     dc.onclose = () => {

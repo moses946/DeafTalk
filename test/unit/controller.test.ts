@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest';
+import { Controller, type Engine, type EngineHandlers, type Settings } from '../../shared/src/controller.ts';
+
+function setup(settings: Partial<Settings> = {}) {
+  const calls: string[] = [];
+  let h!: EngineHandlers;
+  const engine: Engine = {
+    async start() {
+      calls.push('start');
+      h.onState('waiting', 1);
+      h.onState('live');
+    },
+    async stop() {
+      calls.push('stop');
+    },
+    slrStart: () => (calls.push('slr.start'), true),
+    slrStop: () => (calls.push('slr.stop'), true),
+    sign: (t) => (calls.push(`sign:${t}`), true),
+    setAudio: async () => {},
+  };
+  const spoken: string[] = [];
+  const chat: string[] = [];
+  const hand: boolean[] = [];
+  const c = new Controller(
+    {
+      createEngine: (handlers) => ((h = handlers), engine),
+      mint: async () => ({ client_secret: 's8k_cs_x', expires_at: 0, ice_servers: [] }),
+      getCamera: async () => null,
+      meetingAudio: () => null,
+      speak: async (t) => void spoken.push(t),
+      raiseHand: (up) => void hand.push(up),
+      postChat: (t) => void chat.push(t),
+    },
+    { name: 'James', announce: true, reviewBeforeSpeaking: true, handsFree: false, autoSlg: 'off', ...settings },
+  );
+  return { c, calls, spoken, chat, hand, emit: (e: any) => h.onEvent(e) };
+}
+
+describe('Controller sign flow', () => {
+  it('connects, announces, recognises, reviews, then speaks with attribution', async () => {
+    const { c, calls, spoken, chat, hand, emit } = setup();
+    await c.connect();
+    expect(c.snap.turn).toBe('ready');
+
+    await c.beginSign();
+    expect(calls).toContain('slr.start');
+    expect(spoken).toEqual(['James has something to say.']);
+    expect(hand).toEqual([true]);
+    expect(c.snap.turn).toBe('signing');
+
+    emit({ type: 'slr.transcript.delta', segments: [{ id: 'a', text: 'Can we go', status: 'tentative' }] });
+    expect(c.snap.signing[0].text).toBe('Can we go');
+
+    c.endSign();
+    expect(calls).toContain('slr.stop');
+    emit({ type: 'slr.transcript.done', text: 'Can we go back to the last slide?', confidence: 0.94, segments: [] });
+    expect(c.snap.turn).toBe('reviewing');
+    expect(c.snap.review).toBe('Can we go back to the last slide?');
+
+    c.editReview('Can we go back to the previous slide?');
+    await c.submit();
+    expect(spoken[1]).toBe('James, via ASL: Can we go back to the previous slide?');
+    expect(chat).toEqual(['James (via ASL): Can we go back to the previous slide?']);
+    expect(hand).toEqual([true, false]);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('speaks straight away when review is turned off', async () => {
+    const { c, spoken, emit } = setup({ reviewBeforeSpeaking: false, announce: false });
+    await c.connect();
+    await c.beginSign();
+    c.endSign();
+    emit({ type: 'slr.transcript.done', text: 'Yes, I agree.' });
+    await Promise.resolve();
+    expect(spoken).toEqual(['James, via ASL: Yes, I agree.']);
+  });
+
+  it('handles empty recognition without speaking', async () => {
+    const { c, spoken, emit } = setup({ announce: false });
+    await c.connect();
+    await c.beginSign();
+    c.endSign();
+    emit({ type: 'slr.transcript.done', text: '' });
+    expect(c.snap.turn).toBe('ready');
+    expect(c.snap.message?.text).toMatch(/No signing was recognised/);
+    expect(spoken).toEqual([]);
+  });
+
+  it('cancel lowers the hand and stops recognition', async () => {
+    const { c, calls, hand } = setup({ announce: false });
+    await c.connect();
+    await c.beginSign();
+    c.cancel();
+    expect(calls.filter((x) => x === 'slr.stop')).toHaveLength(1);
+    expect(hand).toEqual([false]);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('hands-free: recognition started by sign activity detection opens a turn', async () => {
+    const { c, calls, emit } = setup({ handsFree: true, announce: false });
+    await c.connect();
+    emit({ type: 'slr.transcript.delta', text: 'Hello' });
+    expect(c.snap.turn).toBe('signing');
+    emit({ type: 'slr.transcript.done', text: 'Hello everyone.' });
+    expect(c.snap.turn).toBe('reviewing');
+    expect(calls).not.toContain('slr.start');
+  });
+});
+
+describe('Controller listen flow', () => {
+  it('shows captions and relays finished sentences to the avatar', async () => {
+    const { c, calls, emit } = setup();
+    await c.connect();
+    emit({ type: 'asr.transcript.delta', text: 'Okay every' });
+    expect(c.snap.liveCaption).toBe('Okay every');
+    emit({ type: 'asr.transcript.done', text: 'Okay everyone, let us start.' });
+    expect(c.snap.captions).toEqual(['Okay everyone, let us start.']);
+    expect(c.snap.liveCaption).toBe('');
+    expect(calls).toContain('sign:Okay everyone, let us start.');
+    emit({ type: 'slg.render.started', text: 'Okay everyone, let us start.' });
+    expect(c.snap.avatarText).toBe('Okay everyone, let us start.');
+    emit({ type: 'slg.render.done' });
+    expect(c.snap.avatarText).toBe('');
+  });
+
+  it('reports the waiting room and session end', async () => {
+    const { c } = setup();
+    const turns: string[] = [];
+    c.subscribe((s) => turns.push(s.turn));
+    await c.connect();
+    expect(turns).toContain('waiting');
+    await c.disconnect();
+    expect(c.snap.turn).toBe('off');
+  });
+});

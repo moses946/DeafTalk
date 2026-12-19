@@ -1,0 +1,121 @@
+// End-to-end test of the DeafTalk extension in Chromium, against a mock Meet page.
+//
+// Needs a DeafTalk server on http://localhost:8787 (npm start). /api/speak there must work,
+// because the test checks that real synthesized speech leaves the microphone track.
+// The realtime session runs in sample mode, so no camera recognition or credits are used.
+//
+//   npm run build && node --test test/e2e/
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { test } from 'node:test';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const EXT = resolve('dist/extension');
+const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
+const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
+
+async function launch() {
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
+    headless: true,
+    channel: 'chromium', // the full headless browser, which can load extensions
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+    args: [
+      `--disable-extensions-except=${EXT}`,
+      `--load-extension=${EXT}`,
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      '--autoplay-policy=no-user-gesture-required',
+    ],
+  });
+  await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
+  let [sw] = ctx.serviceWorkers();
+  sw ??= await ctx.waitForEvent('serviceworker');
+  await sw.evaluate(
+    (server) =>
+      chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: true, announce: true, reviewBeforeSpeaking: true, includeMic: false }),
+    SERVER,
+  );
+  // The options page opens on install; close it.
+  for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
+  return ctx;
+}
+
+const panel = (page) => page.locator('deaftalk-panel');
+const maxRms = (levels, since) => Math.max(0, ...levels.filter((l) => l.t >= since).map((l) => l.rms));
+
+test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow shows captions', { timeout: 120_000 }, async () => {
+  const ctx = await launch();
+  try {
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+
+    // The hooks are installed and saw Meet's remote audio.
+    await page.waitForFunction(() => window.__deaftalk?.remote?.count > 0, null, { timeout: 10_000 });
+
+    // The panel mounts once "in call".
+    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).getByText('Ready', { exact: true }).waitFor({ timeout: 10_000 });
+
+    // Baseline: with the real mic excluded, nothing (but fake-device noise) leaves the mic.
+    await page.waitForTimeout(800);
+    const t0 = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(800);
+    const quiet = maxRms(await page.evaluate(() => window.__levels), t0);
+
+    // Mute in Meet first: DeafTalk must unmute to speak, then mute again.
+    await page.getByRole('button', { name: 'Turn off microphone' }).click();
+
+    // --- Sign flow
+    const tSign = await page.evaluate(() => performance.now());
+    await page.keyboard.press('Alt+S');
+    await panel(page).getByRole('button', { name: /Done signing/ }).waitFor();
+    // The announcement ("James has something to say.") is real TTS, played into the mic.
+    await page.waitForFunction(() => window.__meetLog.includes('hand-up'), null, { timeout: 10_000 });
+    await page.waitForTimeout(3500);
+    await page.keyboard.press('Alt+S'); // done signing
+    const review = panel(page).getByRole('textbox', { name: 'Check before it is spoken' });
+    await review.waitFor({ timeout: 10_000 });
+    assert.equal(await review.inputValue(), 'Can we go back to the last slide?');
+    await review.fill('Can we go back to the previous slide?');
+    const tEnter = Date.now();
+    await review.press('Enter');
+    await panel(page)
+      .locator('.dt-message', { hasText: 'Spoken to the meeting.' })
+      .waitFor({ timeout: 40_000 })
+      .then(() => console.log('speak took', Date.now() - tEnter, 'ms'))
+      .catch(async (e) => {
+        const msg = await panel(page).locator('.dt-message').textContent().catch(() => '');
+        const status = await panel(page).locator('.dt-status').textContent().catch(() => '');
+        throw new Error(`${e.message}\npanel status: ${status}; message: ${msg}; meet log: ${JSON.stringify(await page.evaluate(() => window.__meetLog))}`);
+      });
+
+    const loud = maxRms(await page.evaluate(() => window.__levels), tSign);
+    const meetLog = await page.evaluate(() => window.__meetLog);
+    console.log({ quiet, loud, meetLog });
+    assert.ok(loud > 0.02 && loud > quiet * 4, `speech should leave the mic track (quiet ${quiet}, loud ${loud})`);
+    assert.ok(meetLog.includes('mic-on'), 'DeafTalk unmuted Meet to speak');
+    assert.ok(meetLog.includes('hand-down'), 'hand lowered after speaking');
+    assert.ok(meetLog.some((e) => e === 'chat:James (via ASL): Can we go back to the previous slide?'), 'chat line posted');
+    await page.waitForFunction(() => window.__meetLog.lastIndexOf('mic-off') > window.__meetLog.lastIndexOf('mic-on'), null, { timeout: 5000 });
+
+    // --- Listen flow (sample speech recognition)
+    await page.evaluate(() => window.__deaftalkMock().hear('Okay everyone, let us look at the numbers.', 1200));
+    await panel(page).locator('.dt-captions', { hasText: 'Okay everyone, let us look at the numbers.' }).waitFor({ timeout: 10_000 });
+    await panel(page).locator('.dt-avatar-says', { hasText: /^Signing: Okay everyone/ }).waitFor({ timeout: 10_000 });
+
+    // --- Accessibility: axe-core finds no violations in the panel.
+    await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
+    const violations = await page.evaluate(async () => {
+      const r = await window.axe.run(document.querySelector('deaftalk-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+      return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);
+    });
+    assert.deepEqual(violations, []);
+  } finally {
+    await ctx.close();
+  }
+});

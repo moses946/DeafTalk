@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mock Meet</title>
+<style>
+  body { font-family: sans-serif; background: #202124; color: #fff; margin: 0; padding: 16px; }
+  button { font-size: 16px; margin: 4px; }
+</style>
+</head>
+<body>
+<!--
+  A stand-in for Google Meet, for DeafTalk's end-to-end test. Like Meet it:
+   - asks for the microphone and camera with getUserMedia, and sends the mic over WebRTC
+   - receives a remote participant's audio over WebRTC
+   - has buttons with Meet's accessible labels (leave, mic, raise hand, chat)
+  It measures the audio that actually leaves "our" microphone, on the far side of a real
+  peer connection, so the test can tell whether DeafTalk's speech reached the meeting.
+-->
+<h1>Mock Meet</h1>
+<div id="controls" hidden>
+  <button id="mic" aria-label="Turn off microphone" data-is-muted="false">Mic</button>
+  <button id="hand" aria-label="Raise hand">Raise hand</button>
+  <button id="chatBtn" aria-label="Chat with everyone">Chat</button>
+  <button id="leave" aria-label="Leave call">Leave</button>
+</div>
+<div id="chat" hidden>
+  <textarea aria-label="Send a message"></textarea>
+  <button id="send" aria-label="Send a message">Send</button>
+  <ol id="messages"></ol>
+</div>
+<script>
+  window.__meetLog = [];
+  window.__levels = [];
+  const log = (e) => window.__meetLog.push(e);
+
+  async function loopback(track) {
+    const a = new RTCPeerConnection();
+    const b = new RTCPeerConnection();
+    a.onicecandidate = (e) => e.candidate && b.addIceCandidate(e.candidate);
+    b.onicecandidate = (e) => e.candidate && a.addIceCandidate(e.candidate);
+    const got = new Promise((r) => (b.ontrack = (e) => r(e.track)));
+    a.addTrack(track, new MediaStream([track]));
+    await a.setLocalDescription(await a.createOffer());
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer());
+    await a.setRemoteDescription(b.localDescription);
+    return got;
+  }
+
+  async function join() {
+    // 1. Our microphone and camera, as Meet asks for them.
+    const local = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+    window.__localAudio = local.getAudioTracks()[0];
+    // 2. Send our mic to "the meeting" and measure what arrives on the far side.
+    const far = await loopback(window.__localAudio);
+    const ctx = new AudioContext();
+    const sink = new Audio(); sink.muted = true; sink.srcObject = new MediaStream([far]); sink.play();
+    const an = ctx.createAnalyser(); an.fftSize = 2048;
+    ctx.createMediaStreamSource(new MediaStream([far])).connect(an);
+    const buf = new Float32Array(an.fftSize);
+    setInterval(() => {
+      an.getFloatTimeDomainData(buf);
+      let s = 0; for (const v of buf) s += v * v;
+      window.__levels.push({ t: performance.now(), rms: Math.sqrt(s / buf.length) });
+      if (window.__levels.length > 2000) window.__levels.shift();
+    }, 50);
+    // 3. A remote participant speaking: a tone sent to us over WebRTC (Meet's own peer connection).
+    const tctx = new AudioContext();
+    const osc = tctx.createOscillator(); const g = tctx.createGain(); g.gain.value = 0.1;
+    const dest = tctx.createMediaStreamDestination(); osc.connect(g).connect(dest); osc.start();
+    await loopback(dest.stream.getAudioTracks()[0]);
+    document.getElementById('controls').hidden = false;
+    log('joined');
+  }
+
+  document.getElementById('mic').onclick = (e) => {
+    const b = e.currentTarget; const muted = b.dataset.isMuted !== 'true';
+    b.dataset.isMuted = String(muted);
+    b.setAttribute('aria-label', muted ? 'Turn on microphone' : 'Turn off microphone');
+    if (window.__localAudio) window.__localAudio.enabled = !muted;
+    log(muted ? 'mic-off' : 'mic-on');
+  };
+  document.getElementById('hand').onclick = (e) => {
+    const b = e.currentTarget; const up = /raise/i.test(b.getAttribute('aria-label'));
+    b.setAttribute('aria-label', up ? 'Lower hand' : 'Raise hand');
+    log(up ? 'hand-up' : 'hand-down');
+  };
+  document.getElementById('chatBtn').onclick = () => { document.getElementById('chat').hidden = false; log('chat-open'); };
+  document.getElementById('send').onclick = () => {
+    const ta = document.querySelector('#chat textarea');
+    if (!ta.value) return;
+    const li = document.createElement('li'); li.textContent = ta.value; document.getElementById('messages').append(li);
+    log('chat:' + ta.value); ta.value = '';
+  };
+  window.__join = join;
+</script>
+</body>
+</html>
