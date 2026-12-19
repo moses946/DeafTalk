@@ -1,0 +1,55 @@
+# DeafTalk architecture
+
+```mermaid
+flowchart LR
+  subgraph Meet["Google Meet tab (Chrome extension)"]
+    direction TB
+    GUM["getUserMedia hook<br/>Meet's mic = real mic + DeafTalk speech<br/>(MicMixer)"]
+    PC["RTCPeerConnection hook<br/>colleagues' audio<br/>(RemoteAudioCollector)"]
+    UI["DeafTalk panel<br/>avatar · captions · Sign · review"]
+    CTRL["Controller<br/>turn-taking state machine"]
+    RT["RealtimeSession<br/>(WebRTC)"]
+    DOM["Meet helpers<br/>unmute · raise hand · chat"]
+    UI <--> CTRL
+    CTRL --> RT
+    CTRL --> DOM
+    CTRL -- "TTS MP3" --> GUM
+    PC -- "meeting audio track" --> RT
+  end
+  BG["Extension background worker<br/>(allowlisted fetch)"]
+  SRV["DeafTalk server (Render)<br/>/api/session · /api/speak<br/>holds the secret key"]
+  SS[("Sign-Speak API")]
+  PEOPLE(("Hearing colleagues"))
+
+  CTRL -. "session / speak" .-> BG --> SRV
+  SRV -- "client_secrets · audio/speech" --> SS
+  RT == "camera (slr) + meeting audio (asr) up<br/>avatar video (slg) + events down" ==> SS
+  GUM == "Meet's own WebRTC" ==> PEOPLE
+```
+
+## The pieces
+
+| Piece | File | Job |
+|---|---|---|
+| Server | `server/src/app.ts` | Mints a short-lived client secret for one realtime session, with the config fixed on the server. Turns text into MP3 with `tts.1`. Origin allowlist and per-client rate limits. |
+| Realtime client | `shared/src/realtime.ts` | WebRTC session as in Sign-Speak's realtime guide: audio section first, trickle ICE, `sign-speak-events` data channel, events queued until `session.admitted`. |
+| Controller | `shared/src/controller.ts` | Turn-taking state machine: ready → signing → reviewing → speaking. Runs the listen flow at the same time. Platform-agnostic. |
+| Relay | `shared/src/relay.ts` | `asr.transcript.done` → `slg.render`. `AUTO_SLG` detection: if the avatar starts an asr sentence we didn't send, stop relaying. |
+| Audio | `shared/src/audio.ts` | `MicMixer` (a clone of the mixed track per consumer, a chime, MP3 playback), `RemoteAudioCollector`. |
+| Panel | `shared/src/panel.ts`, `theme.css` | Shadow-DOM UI; accessible design system. |
+| Extension | `extension/src/*` | Page-world hooks and boot (`main-world.ts`), isolated bridge (`bridge.ts`), background fetcher (`background.ts`), guarded Meet helpers (`meet-dom.ts`), settings. |
+| Web demo | `web-demo/*` | A pretend Meet call beside the same panel; sample and live modes. |
+
+## Why a Chrome extension (and not the Meet Media API or a Meet add-on)
+
+- **Meet Media API:** receive-only (it cannot put a voice into the call), every participant must be in Google's Developer Preview, and it shuts down on 15 Jan 2027.
+- **Meet add-ons:** can't access meeting audio or send audio, need a Workspace account, and need Google review before judges could install one.
+- **Extension:** hears the meeting through Meet's own peer connections and speaks through Meet's own microphone. Hearing colleagues install nothing.
+
+## Design decisions
+
+- **Review before speaking (default on):** recognition is probabilistic, and a voice in a meeting can't be unsaid. The draft is editable; Enter speaks it.
+- **Attribution:** every spoken line starts with “<name>, via ASL:”, so nobody mistakes the synthetic voice for the person's own, or for an interpreter.
+- **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
+- **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's two routes and Sign-Speak's call endpoints).
+- **Graceful degradation:** each Meet helper (hand, chat, mute) fails quietly. The spoken announcement and the panel work without them.

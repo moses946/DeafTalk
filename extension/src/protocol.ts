@@ -24,7 +24,7 @@ export interface ExtSettings {
 export const DEFAULT_SETTINGS: ExtSettings = {
   enabled: true,
   name: '',
-  serverUrl: 'http://localhost:8787',
+  serverUrl: 'https://deaftalk-hbc0.onrender.com',
   voice: 'default-female',
   announce: true,
   reviewBeforeSpeaking: true,

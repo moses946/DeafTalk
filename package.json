@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "npm run build && node --test test/e2e/*.e2e.mjs",
-    "smoke": "node scripts/live-smoke.mjs"
+    "smoke": "node scripts/live-smoke.mjs",
+    "pack": "node scripts/pack.mjs"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

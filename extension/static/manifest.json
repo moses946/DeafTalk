@@ -6,7 +6,7 @@
   "description": "A two-way ASL voice in Google Meet: sign to speak to the meeting, and see the meeting signed by an avatar. Powered by Sign-Speak IRIS 5.",
   "minimum_chrome_version": "111",
   "permissions": ["storage"],
-  "host_permissions": ["https://meet.google.com/*", "https://api.sign-speak.com/*"],
+  "host_permissions": ["https://meet.google.com/*", "https://api.sign-speak.com/*", "https://deaftalk-hbc0.onrender.com/*"],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "content_scripts": [
