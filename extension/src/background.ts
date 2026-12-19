@@ -21,7 +21,8 @@ async function doFetch(req: FetchRequest): Promise<FetchResponse & { dataBase64?
   const settings = { ...DEFAULT_SETTINGS, ...((await chrome.storage.sync.get(null)) as Partial<ExtSettings>) };
   if (!fetchAllowed(req.url, settings.serverUrl)) return { ok: false, status: 0, headers: {}, error: 'blocked_url' };
   try {
-    const res = await fetch(req.url, { method: req.method, headers: req.headers, body: req.body });
+    const body = req.bodyBase64 ? Uint8Array.from(atob(req.bodyBase64), (c) => c.charCodeAt(0)) : req.body;
+    const res = await fetch(req.url, { method: req.method, headers: req.headers, body });
     const headers: Record<string, string> = {};
     for (const h of ['location', 'content-type']) {
       const v = res.headers.get(h);

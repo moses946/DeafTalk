@@ -36,13 +36,26 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-signing.png') });
     await panel.getByRole('button', { name: /Done signing/ }).click();
     const review = panel.getByRole('textbox', { name: 'Check before it is spoken' });
-    await review.waitFor({ timeout: 10_000 });
-    assert.equal(await review.inputValue(), 'Can we go back to the last slide?');
+    // The sample signer clip goes to IRIS 5 for real (about 20 s); without a key, a labelled sample is shown.
+    await review.waitFor({ timeout: 90_000 });
+    const confidence = await panel.locator('.dt-confidence').textContent();
+    console.log('review:', await review.inputValue(), '|', confidence);
+    if (process.env.EXPECT_IRIS) {
+      assert.match(confidence, /IRIS 5 confidence: \d+%/);
+      assert.match(await review.inputValue(), /go back to the last slide/i);
+    }
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await panel.getByRole('button', { name: '🔊 Speak to meeting' }).click();
     await panel.locator('.dt-message', { hasText: 'Spoken to the meeting.' }).waitFor({ timeout: 20_000 });
     const heard = await page.locator('#heard li').allTextContents();
-    assert.deepEqual(heard, ['🔊 James has something to say.', '🔊 James, via ASL: Can we go back to the last slide?']);
+    assert.equal(heard[0], '🔊 James has something to say.');
+    assert.match(heard[1], /^🔊 James, via ASL: .*slide/i);
+    // Sound really played: Sign-Speak audio (not the browser voice), at a real level.
+    const played = await page.evaluate(() => window.__demo.played);
+    const peak = await page.evaluate(() => window.__demo.peak());
+    console.log({ played, peak });
+    assert.ok(played.length >= 2 && played.every((p) => !p.startsWith('browser-voice')), 'Sign-Speak audio played');
+    assert.ok(peak > 0.02, `speech audio level ${peak}`);
 
     // Accessibility: whole page, panel included.
     await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });

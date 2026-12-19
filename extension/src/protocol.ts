@@ -42,6 +42,8 @@ export interface FetchRequest {
   method: string;
   headers?: Record<string, string>;
   body?: string;
+  /** A binary body (a video clip), base64-encoded for the trip through extension messaging. */
+  bodyBase64?: string;
   binary?: boolean;
 }
 
@@ -74,7 +76,7 @@ export function fetchAllowed(url: string, serverUrl: string): boolean {
   if (u.origin === 'https://api.sign-speak.com' && u.pathname.startsWith('/v1/realtime/calls')) return true;
   try {
     const s = new URL(serverUrl);
-    return u.origin === s.origin && (u.pathname === '/api/session' || u.pathname === '/api/speak');
+    return u.origin === s.origin && ['/api/session', '/api/speak', '/api/recognize', '/api/sign'].includes(u.pathname);
   } catch {
     return false;
   }

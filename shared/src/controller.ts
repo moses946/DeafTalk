@@ -73,6 +73,10 @@ export interface Snapshot {
   message: { kind: 'info' | 'error' | 'success'; text: string } | null;
   avatar: MediaStream | null;
   avatarClip: string | null;
+  /** Clip mode: REST recognition instead of the live session (slower, no captions). */
+  clipMode: boolean;
+  /** The review text is a fixed sample, not a recognition result. */
+  sampleText: boolean;
 }
 
 const MAX_CAPTIONS = 50;
@@ -92,6 +96,8 @@ export class Controller {
     message: null,
     avatar: null,
     avatarClip: null,
+    clipMode: false,
+    sampleText: false,
   };
   private engine: Engine;
   private relay: SpeechToSignRelay;
@@ -176,7 +182,7 @@ export class Controller {
     if (this.snap.turn !== 'signing') return;
     this.awaitingDone = true;
     this.engine.slrStop();
-    this.set({ message: { kind: 'info', text: 'Reading your signing…' } });
+    this.set({ message: { kind: 'info', text: this.snap.clipMode ? 'IRIS 5 is reading your signing (about 15–35 seconds)…' : 'Reading your signing…' } });
   }
 
   /** Send the reviewed text to the meeting as speech. */
@@ -239,6 +245,9 @@ export class Controller {
         this.set({ signing: segs });
         break;
       }
+      case 'session.admitted':
+        if (e.mode === 'clip') this.set({ clipMode: true });
+        break;
       case 'slr.transcript.done': {
         if (this.snap.turn !== 'signing' && !this.awaitingDone) return;
         this.awaitingDone = false;
@@ -250,6 +259,7 @@ export class Controller {
         }
         this.set({
           turn: 'reviewing',
+          sampleText: !!e.sample,
           review: text,
           confidence: typeof e.confidence === 'number' ? e.confidence : null,
           signing: (e.segments as Segment[]) ?? [{ text, status: 'final' }],
@@ -274,6 +284,15 @@ export class Controller {
         break;
       case 'slg.render.done':
         this.set({ avatarText: '' });
+        break;
+      case 'deaftalk.fallback':
+        this.set({
+          clipMode: true,
+          message: {
+            kind: 'info',
+            text: 'The live connection is not available here, so DeafTalk is in clip mode: IRIS 5 reads each signed clip in about 15–35 seconds, and meeting captions are off.',
+          },
+        });
         break;
       case 'error':
         if (!e.error?.fatal) this.set({ message: { kind: 'error', text: String(e.error?.message ?? 'Something went wrong') } });

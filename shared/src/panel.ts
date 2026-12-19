@@ -175,8 +175,12 @@ export class Panel {
       ta.select();
       $.srStatus.textContent = `Your signing reads: ${s.review}. Press Enter to speak it, or edit it first.`;
     }
-    $.confidence.hidden = s.confidence == null;
-    $.confidence.textContent = s.confidence != null ? `Recognition confidence: ${Math.round(s.confidence * 100)}%` : '';
+    $.confidence.hidden = s.confidence == null && !s.sampleText;
+    $.confidence.textContent = s.sampleText
+      ? 'Sample sentence: IRIS 5 recognition was not available.'
+      : s.confidence != null
+        ? `IRIS 5 confidence: ${Math.round(s.confidence * 100)}%`
+        : '';
     if (s.confidence != null && s.confidence < 0.6) $.confidence.textContent += ' — low, please check the text.';
 
     // Messages
@@ -186,7 +190,7 @@ export class Panel {
       $.message.textContent = s.message.text;
       if (s.message !== prev?.message) $.srStatus.textContent = s.message.text;
     }
-    $.mode.textContent = s.autoSlg ? 'Avatar mode: automatic' : '';
+    $.mode.textContent = [s.clipMode ? 'Clip mode.' : '', s.autoSlg ? 'Avatar mode: automatic.' : ''].filter(Boolean).join(' ');
   }
 
   private makeDraggable() {

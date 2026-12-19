@@ -94,6 +94,39 @@ describe('POST /api/speak', () => {
   });
 });
 
+describe('POST /api/recognize', () => {
+  it('sends the clip inline to IRIS 5, polls, and returns the text', async () => {
+    const { app, fake } = setup();
+    const res = await Promise.resolve(
+      app.request('/api/recognize?model=iris.5.view', { method: 'POST', headers: { 'Content-Type': 'video/webm' }, body: new Uint8Array([1, 2, 3]) }),
+    );
+    expect(res.status).toBe(200);
+    const j = await res.json();
+    expect(j.text).toBe('Can we go back to the last slide?');
+    expect(j.confidence).toBe(0.98);
+    expect(j.model).toBe('iris.5.view');
+    const post = fake.calls.find((c) => c.path === '/sign/translations')!;
+    expect(post.body).toEqual({ model: 'iris.5.view', input: { data: 'AQID', mime_type: 'video/webm' } });
+    expect(fake.calls.filter((c) => c.path === '/sign/translations/slrtx_1').length).toBe(2);
+  }, 10_000);
+
+  it('rejects non-video and empty bodies', async () => {
+    const { app } = setup();
+    const r1 = await Promise.resolve(app.request('/api/recognize', { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'x' }));
+    expect(r1.status).toBe(415);
+    const r2 = await Promise.resolve(app.request('/api/recognize', { method: 'POST', headers: { 'Content-Type': 'video/mp4' }, body: new Uint8Array() }));
+    expect(r2.status).toBe(400);
+  });
+});
+
+describe('POST /api/sign', () => {
+  it('renders an avatar clip and returns its URL', async () => {
+    const { post } = setup();
+    const res = await post('/api/sign', { text: 'Revenue is up.' });
+    expect(await res.json()).toEqual({ url: 'https://cdn.example/a.mp4', duration: 3 });
+  });
+});
+
 describe('CORS preflight', () => {
   it('answers OPTIONS for an extension origin', async () => {
     const { app } = setup();

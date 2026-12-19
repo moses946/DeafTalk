@@ -32,6 +32,25 @@ export interface ClientSecret {
   ice_servers: RTCIceServer[];
 }
 
+export interface Translation {
+  id: string;
+  status: 'queued' | 'in_progress' | 'completed' | 'failed' | 'canceled';
+  text?: string;
+  confidence?: number;
+  segments?: Array<{ start: number; end: number; text: string }>;
+  error?: { code?: string; message?: string } | null;
+  usage?: { input_seconds?: number };
+}
+
+export interface Generation {
+  id: string;
+  status: Translation['status'];
+  output?: { url: string; duration_sec?: number; mime_type?: string } | null;
+  error?: { code?: string; message?: string } | null;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 export function createSignSpeak({ apiKey, baseUrl = 'https://api.sign-speak.com/v1', fetch: f = (...a) => fetch(...a), authHeader = 'bearer' }: SignSpeakOptions) {
   const auth: Record<string, string> = authHeader === 'x-api-key' ? { 'X-API-Key': apiKey } : { Authorization: `Bearer ${apiKey}` };
   async function call(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<Response> {
@@ -69,6 +88,43 @@ export function createSignSpeak({ apiKey, baseUrl = 'https://api.sign-speak.com/
         beta ? { 'Sign-Speak-Beta': beta } : {},
       );
       return (await res.json()) as ClientSecret;
+    },
+
+    /** IRIS 5: sign language video -> English. Polls until the job finishes (or timeoutMs). */
+    async translate(video: Uint8Array, mimeType: string, model = 'iris.5.glance', hint?: string, timeoutMs = 90_000, pollMs = 1200): Promise<Translation> {
+      const res = await call('POST', '/sign/translations', {
+        model,
+        input: { data: Buffer.from(video).toString('base64'), mime_type: mimeType },
+        ...(hint ? { hint } : {}),
+      });
+      let job = (await res.json()) as Translation;
+      const end = Date.now() + timeoutMs;
+      while (job.status === 'queued' || job.status === 'in_progress') {
+        if (Date.now() > end) throw new SignSpeakError(504, 'timeout', 'Recognition took too long.');
+        await sleep(pollMs);
+        job = (await (await call('GET', `/sign/translations/${job.id}`)).json()) as Translation;
+      }
+      if (job.status !== 'completed') throw new SignSpeakError(502, job.error?.code ?? 'translation_failed', job.error?.message ?? 'Recognition failed.');
+      return job;
+    },
+
+    /** English -> signing avatar video (REST). Polls until ready; returns the video URL. */
+    async generate(text: string, avatar = 'v2-subject-2', background = '#F3F2F1', timeoutMs = 60_000, pollMs = 1000): Promise<Generation> {
+      const res = await call('POST', '/sign/generations', {
+        model: 'slg.3.md',
+        input: { text },
+        avatar,
+        ...(avatar.startsWith('v2-') ? { background: 'solid', background_color: background } : {}),
+      });
+      let job = (await res.json()) as Generation;
+      const end = Date.now() + timeoutMs;
+      while (job.status === 'queued' || job.status === 'in_progress') {
+        if (Date.now() > end) throw new SignSpeakError(504, 'timeout', 'The avatar took too long.');
+        await sleep(pollMs);
+        job = (await (await call('GET', `/sign/generations/${job.id}`)).json()) as Generation;
+      }
+      if (job.status !== 'completed' || !job.output?.url) throw new SignSpeakError(502, job.error?.code ?? 'generation_failed', job.error?.message ?? 'Avatar failed.');
+      return job;
     },
 
     /** Text to speech; returns MP3 bytes. Synchronous on Sign-Speak's side. */

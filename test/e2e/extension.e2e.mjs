@@ -119,3 +119,63 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     await ctx.close();
   }
 });
+
+// Real recognition through the extension: a fake camera plays an ASL clip (IRIS_CAM, a .y4m),
+// sample mode is off, and IRIS 5 must read it. Where the live session can't connect (as in a
+// sandbox), this also proves the automatic fallback to clip mode.
+test('extension with a real IRIS 5 call: camera clip -> text -> speech into the mic', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
+  const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
+    headless: true,
+    channel: 'chromium',
+    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+    args: [
+      `--disable-extensions-except=${EXT}`,
+      `--load-extension=${EXT}`,
+      '--use-fake-ui-for-media-stream',
+      '--use-fake-device-for-media-stream',
+      `--use-file-for-fake-video-capture=${process.env.IRIS_CAM}`,
+      '--autoplay-policy=no-user-gesture-required',
+    ],
+  });
+  try {
+    await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
+    let [sw] = ctx.serviceWorkers();
+    sw ??= await ctx.waitForEvent('serviceworker');
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false }), SERVER);
+    for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
+    const page = await ctx.newPage();
+    page.on('console', (m) => m.type() === 'error' && console.log('[page]', m.text()));
+    page.on('pageerror', (e) => console.log('[pageerror]', e.message));
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 40_000 });
+    const mode = await panel(page).locator('.dt-message').textContent().catch(() => '');
+    console.log('mode message:', mode);
+
+    const t0 = Date.now();
+    await page.keyboard.press('Alt+S');
+    await page.waitForTimeout(7500); // the fake camera's clip loops every ~7 s
+    await page.keyboard.press('Alt+S');
+    const review = panel(page).getByRole('textbox', { name: 'Check before it is spoken' });
+    await review.waitFor({ timeout: 120_000 }).catch(async (e) => {
+      const msg = await panel(page).locator('.dt-message').textContent().catch(() => '');
+      const status = await panel(page).locator('.dt-status').textContent().catch(() => '');
+      throw new Error(`${e.message}\nstatus ${status}; message ${msg}`);
+    });
+    const text = await review.inputValue();
+    const conf = await panel(page).locator('.dt-confidence').textContent();
+    console.log({ text, conf, seconds_from_done: (Date.now() - t0 - 7500) / 1000 });
+    assert.match(conf, /IRIS 5 confidence/);
+    assert.match(text, /slide/i);
+
+    const tSpeak = await page.evaluate(() => performance.now());
+    await review.press('Enter');
+    await panel(page).locator('.dt-message', { hasText: 'Spoken to the meeting.' }).waitFor({ timeout: 30_000 });
+    const loud = maxRms(await page.evaluate(() => window.__levels), tSpeak);
+    console.log({ loud });
+    assert.ok(loud > 0.02, 'recognised text was spoken into the mic');
+  } finally {
+    await ctx.close();
+  }
+});

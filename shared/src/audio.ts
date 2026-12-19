@@ -15,6 +15,8 @@ export class MicMixer {
   private speechGain: GainNode;
   private micSource: MediaStreamAudioSourceNode | null = null;
   private monitor: GainNode;
+  private meter: AnalyserNode;
+  private meterBuf: Float32Array<ArrayBuffer>;
 
   constructor(ctx?: AudioContext) {
     this.ctx = ctx ?? new AudioContext();
@@ -27,6 +29,18 @@ export class MicMixer {
     this.speechGain.connect(this.dest);
     this.speechGain.connect(this.monitor);
     this.monitor.connect(this.ctx.destination);
+    this.meter = this.ctx.createAnalyser();
+    this.meter.fftSize = 1024;
+    this.meterBuf = new Float32Array(this.meter.fftSize);
+    this.speechGain.connect(this.meter);
+  }
+
+  /** Current RMS level of DeafTalk's own speech (0..1), for tests and a speaking indicator. */
+  speechLevel(): number {
+    this.meter.getFloatTimeDomainData(this.meterBuf);
+    let s = 0;
+    for (const v of this.meterBuf) s += v * v;
+    return Math.sqrt(s / this.meterBuf.length);
   }
 
   /** Feed a real microphone stream into the mix (replaces the previous one). */

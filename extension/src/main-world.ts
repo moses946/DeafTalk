@@ -7,6 +7,7 @@
  *  - Once the user is in a call, the DeafTalk panel is mounted.
  */
 import { MicMixer, RemoteAudioCollector } from '../../shared/src/audio.ts';
+import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
 import { Controller, type Engine, type EngineHandlers, type Platform } from '../../shared/src/controller.ts';
 import { MockEngine } from '../../shared/src/mock-engine.ts';
 import { Panel } from '../../shared/src/panel.ts';
@@ -132,6 +133,31 @@ declare global {
     }
   }
 
+  async function blobToBase64(b: Blob): Promise<string> {
+    const bytes = new Uint8Array(await b.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  }
+
+  async function recognize(video: Blob): Promise<Recognition> {
+    const base = (settings?.serverUrl ?? '').replace(/\/$/, '');
+    const r = await bridgeFetch({
+      url: `${base}/api/recognize?model=${encodeURIComponent(settings?.model ?? 'iris.5.glance')}`,
+      method: 'POST',
+      headers: { 'Content-Type': video.type || 'video/webm' },
+      bodyBase64: await blobToBase64(video),
+    });
+    if (!r.ok) throw new Error(errorOf(r));
+    return JSON.parse(r.text!);
+  }
+
+  async function renderSign(text: string) {
+    const r = await api('/api/sign', { text, avatar: settings?.avatar });
+    if (!r.ok) throw new Error(errorOf(r));
+    return JSON.parse(r.text!) as { url: string; duration?: number };
+  }
+
   let mockEngine: MockEngine | null = null;
   let chimeNext = false;
 
@@ -139,7 +165,8 @@ declare global {
     createEngine(h: EngineHandlers): Engine {
       if (settings?.sampleMode) return (mockEngine = new MockEngine(h));
       const rt = new RealtimeSession(h);
-      return {
+      const clip = new ClipEngine(h, { recognize, renderSign });
+      const live: Engine = {
         // The session's own peer connection uses the unhooked constructor, so the avatar
         // side is never mistaken for meeting audio.
         start: (o) => rt.start({ ...o, fetch: fetchViaBridge, createPeerConnection: (c) => new OrigPC(c) }),
@@ -149,6 +176,8 @@ declare global {
         sign: (t) => rt.sign(t),
         setAudio: (t) => rt.setAudio(t),
       };
+      // If the live session can't connect (firewall, network), fall back to clip mode.
+      return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
     },
     async mint(): Promise<MintedSession> {
       const r = await api('/api/session', { model: settings?.model, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });

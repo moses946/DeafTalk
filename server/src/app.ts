@@ -3,7 +3,7 @@
  * only ever get short-lived realtime client secrets and finished MP3s.
  */
 import { Hono } from 'hono';
-import { buildSession, type SessionOptions } from '../../shared/src/session-config.ts';
+import { AVATARS, SLR_MODELS, buildSession, type SessionOptions } from '../../shared/src/session-config.ts';
 import { SignSpeakError, type SignSpeak } from '../../shared/src/signspeak.ts';
 import { RateLimiter } from './rate-limit.ts';
 
@@ -13,17 +13,20 @@ export interface AppOptions {
   allowedOrigins?: string[];
   /** Allow any chrome-extension:// origin (unpacked builds get a random id). */
   allowExtensions?: boolean;
-  limits?: { sessionPerMinute?: number; speakPerMinute?: number };
+  limits?: { sessionPerMinute?: number; speakPerMinute?: number; recognizePerMinute?: number };
   now?: () => number;
 }
 
 const MAX_SPEAK_CHARS = 600;
+const MAX_CLIP_BYTES = 25 * 1024 * 1024;
 
 export function createApp(opts: AppOptions) {
   const app = new Hono();
   const now = opts.now ?? Date.now;
   const sessionLimit = new RateLimiter(opts.limits?.sessionPerMinute ?? 6, 60_000, now);
   const speakLimit = new RateLimiter(opts.limits?.speakPerMinute ?? 30, 60_000, now);
+  const recognizeLimit = new RateLimiter(opts.limits?.recognizePerMinute ?? 8, 60_000, now);
+  const signLimit = new RateLimiter(opts.limits?.recognizePerMinute ?? 12, 60_000, now);
   const allowed = new Set(opts.allowedOrigins ?? []);
 
   function originOk(origin: string | undefined, self: string): boolean {
@@ -41,6 +44,7 @@ export function createApp(opts: AppOptions) {
       c.header('Access-Control-Allow-Origin', origin);
       c.header('Vary', 'Origin');
       c.header('Access-Control-Allow-Headers', 'Content-Type');
+      c.header('Access-Control-Max-Age', '600');
       c.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     }
     if (c.req.method === 'OPTIONS') return c.body(null, 204);
@@ -94,6 +98,54 @@ export function createApp(opts: AppOptions) {
     }
   });
 
+  /**
+   * IRIS 5 clip recognition: the body is the raw video (video/mp4 or video/webm, up to 25 MB).
+   * Used by clip mode (when a live session is not possible) and by the demo's sample signer.
+   */
+  app.post('/api/recognize', async (c) => {
+    if (!recognizeLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many clips, wait a minute.' } }, 429);
+    const mime = (c.req.header('content-type') ?? '').split(';')[0].trim();
+    if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(mime)) return c.json({ error: { code: 'unsupported_media', message: 'Send video/mp4 or video/webm.' } }, 415);
+    const buf = new Uint8Array(await c.req.arrayBuffer());
+    if (!buf.length) return c.json({ error: { code: 'missing_video', message: 'The video is empty.' } }, 400);
+    if (buf.length > MAX_CLIP_BYTES) return c.json({ error: { code: 'video_too_large', message: 'At most 25 MB.' } }, 413);
+    const model = (SLR_MODELS as readonly string[]).includes(c.req.query('model') ?? '') ? c.req.query('model')! : 'iris.5.glance';
+    const started = now();
+    try {
+      const job = await opts.signspeak.translate(buf, mime, model);
+      return c.json({
+        text: job.text ?? '',
+        confidence: job.confidence ?? null,
+        segments: job.segments ?? [],
+        model,
+        seconds: Math.round((now() - started) / 100) / 10,
+      });
+    } catch (e) {
+      return upstream(c, e);
+    }
+  });
+
+  /** REST avatar clip, for clip mode: { text } -> { url, duration }. */
+  app.post('/api/sign', async (c) => {
+    if (!signLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many requests, wait a minute.' } }, 429);
+    let body: { text?: string; avatar?: string } = {};
+    try {
+      body = await c.req.json();
+    } catch {
+      /* handled below */
+    }
+    const text = (body.text ?? '').toString().trim();
+    if (!text) return c.json({ error: { code: 'missing_text', message: '`text` is required.' } }, 400);
+    if (text.length > MAX_SPEAK_CHARS) return c.json({ error: { code: 'text_too_long', message: `At most ${MAX_SPEAK_CHARS} characters.` } }, 413);
+    const avatar = (AVATARS as readonly string[]).includes(body.avatar ?? '') ? body.avatar! : 'v2-subject-2';
+    try {
+      const job = await opts.signspeak.generate(text, avatar);
+      return c.json({ url: job.output!.url, duration: job.output!.duration_sec ?? null });
+    } catch (e) {
+      return upstream(c, e);
+    }
+  });
+
   return app;
 }
 
@@ -107,7 +159,7 @@ function selfOrigin(url: string, forwardedProto?: string): string {
 function upstream(c: { json: (b: unknown, s: number) => Response }, e: unknown): Response {
   if (e instanceof SignSpeakError) {
     // Pass through quota and rate problems so the UI can explain them; hide the rest.
-    const status = [402, 429, 503].includes(e.status) ? e.status : 502;
+    const status = [402, 429, 503, 504].includes(e.status) ? e.status : 502;
     return c.json({ error: { code: e.code, message: e.message } }, status);
   }
   return c.json({ error: { code: 'upstream_unreachable', message: 'Sign-Speak could not be reached.' } }, 502);

@@ -5,7 +5,8 @@
  */
 import { MicMixer } from '../../shared/src/audio.ts';
 import { Controller, type Engine, type EngineHandlers, type Platform, type Settings } from '../../shared/src/controller.ts';
-import { MockEngine, norm } from '../../shared/src/mock-engine.ts';
+import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
+import { norm } from '../../shared/src/mock-engine.ts';
 import { Panel } from '../../shared/src/panel.ts';
 import { RealtimeSession } from '../../shared/src/realtime.ts';
 
@@ -15,6 +16,12 @@ const LINES = [
   { who: 'Priya', tile: 0, text: 'James, do you have any questions before we move on?', audio: 'media/line3.mp3', clip: 'media/sign3.mp4' },
 ];
 const SAMPLE_SIGNED = 'Can we go back to the last slide?';
+/** Sign-Speak TTS rendered ahead of time, so sample mode is audible even without a server key. */
+const PRERENDERED: Record<string, string> = {
+  [norm('James has something to say.')]: 'media/say-attention.mp3',
+  [norm(`James, via ASL: ${SAMPLE_SIGNED}`)]: 'media/say-line.mp3',
+};
+const CLIPS: Record<string, string> = Object.fromEntries(LINES.map((l) => [norm(l.text), l.clip]));
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const nameInput = $<HTMLInputElement>('name');
@@ -34,11 +41,24 @@ const meetDest = meetCtx.createMediaStreamDestination();
 let mode: 'sample' | 'live' = 'sample';
 let controller: Controller | null = null;
 let panel: Panel | null = null;
-let mock: MockEngine | null = null;
+let clip: ClipEngine | null = null;
 let camera: MediaStream | null = null;
 
 function settings(): Settings {
   return { name: nameInput.value, announce: true, reviewBeforeSpeaking: true, handsFree: false, autoSlg: mode === 'sample' ? 'off' : 'detect' };
+}
+
+const played: string[] = [];
+let peak = 0;
+setInterval(() => (peak = Math.max(peak, mixer.speechLevel())), 50);
+
+async function recognize(video: Blob): Promise<Recognition> {
+  const r = await fetch('/api/recognize?model=iris.5.glance', { method: 'POST', headers: { 'Content-Type': video.type || 'video/mp4' }, body: video });
+  if (!r.ok) {
+    const j = await r.json().catch(() => ({}));
+    throw new Error(j.error?.message ?? `HTTP ${r.status}`);
+  }
+  return r.json();
 }
 
 async function api(path: string, body: unknown): Promise<Response> {
@@ -59,13 +79,22 @@ function addHeard(text: string) {
 
 const platform: Platform = {
   createEngine(h: EngineHandlers): Engine {
+    const clipOpts = {
+      recognize,
+      renderSign: async (text: string) => {
+        const known = CLIPS[norm(text)];
+        if (known) return { url: known };
+        const r = await api('/api/sign', { text });
+        return r.json();
+      },
+    };
     if (mode === 'sample') {
-      const clips = Object.fromEntries(LINES.map((l) => [norm(l.text), l.clip]));
-      return (mock = new MockEngine(h, { signed: [SAMPLE_SIGNED], clips }));
+      // A recorded sample signer stands in for the camera; IRIS 5 really reads the clip.
+      return (clip = new ClipEngine(h, { ...clipOpts, sampleClipUrl: 'media/signer-sample.mp4', fallbackText: SAMPLE_SIGNED }));
     }
-    mock = null;
+    clip = new ClipEngine(h, clipOpts);
     const rt = new RealtimeSession(h);
-    return {
+    const live: Engine = {
       start: (o) => rt.start(o),
       stop: () => rt.stop(),
       slrStart: () => rt.slrStart(),
@@ -73,6 +102,7 @@ const platform: Platform = {
       sign: (t) => rt.sign(t),
       setAudio: (t) => rt.setAudio(t),
     };
+    return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
   },
   async mint() {
     return (await api('/api/session', { model: 'iris.5.glance' })).json();
@@ -88,11 +118,19 @@ const platform: Platform = {
   meetingAudio: () => (mode === 'live' ? meetDest.stream.getAudioTracks()[0] : null),
   async speak(text) {
     addHeard(text);
+    let audio: ArrayBuffer | null = null;
     try {
-      const r = await api('/api/speak', { text, voice: 'default-male' });
-      await mixer.play(await r.arrayBuffer());
+      audio = await (await api('/api/speak', { text, voice: 'default-male' })).arrayBuffer();
     } catch {
-      // Sign-Speak speech unavailable (no key, quota): use the browser's own voice instead.
+      // Sign-Speak speech unavailable (no key, quota): use a pre-rendered Sign-Speak clip if we have one.
+      const pre = PRERENDERED[norm(text)];
+      if (pre) audio = await (await fetch(pre)).arrayBuffer();
+    }
+    if (audio) {
+      played.push(text);
+      await mixer.play(audio);
+    } else {
+      played.push(`browser-voice: ${text}`);
       await browserVoice(text);
     }
   },
@@ -137,7 +175,7 @@ function build() {
     youVideo.removeAttribute('src');
     $('you-label').textContent = `${nameInput.value || 'You'} (you)`;
   }
-  (window as any).__demo = { controller, mock: () => mock };
+  (window as any).__demo = { controller, clip: () => clip, played, peak: () => peak, resetPeak: () => (peak = 0) };
 }
 
 // Colleague buttons
@@ -155,7 +193,10 @@ for (const line of LINES) {
     src.connect(meetDest);
     tiles[line.tile].classList.add('speaking');
     a.addEventListener('ended', () => tiles[line.tile].classList.remove('speaking'));
-    a.addEventListener('loadedmetadata', () => mock?.hear(line.text, Math.round(a.duration * 1000)));
+    a.addEventListener('loadedmetadata', () => {
+      // In sample mode the colleagues' words are known; live mode hears them through speech recognition.
+      if (mode === 'sample') clip?.hear(line.text, Math.round(a.duration * 1000));
+    });
     await a.play();
   });
   lineBox.append(b);

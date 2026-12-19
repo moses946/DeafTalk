@@ -10,7 +10,12 @@ if (!apiKey) {
 const notConfigured = (): never => {
   throw new SignSpeakError(503, 'not_configured', 'The DeafTalk server has no Sign-Speak key yet.');
 };
-const unconfigured: SignSpeak = { clientSecret: async () => notConfigured(), speech: async () => notConfigured() };
+const unconfigured: SignSpeak = {
+  clientSecret: async () => notConfigured(),
+  speech: async () => notConfigured(),
+  translate: async () => notConfigured(),
+  generate: async () => notConfigured(),
+};
 
 const app = createApp({
   signspeak: !apiKey
