@@ -164,6 +164,37 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     expect(c.snap.spoken.map((l) => l.text)).toEqual(['Can we go back to the last slide?']);
   });
 
+  it('speak while signing: locked words go out in chunks, the rest at the end, one chat line', async () => {
+    const { c, spoken, chat, emit } = setup(hf);
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    emit({ type: 'slr.transcript.delta', segments: [{ text: 'I think we', status: 'final' }, { text: 'should', status: 'tentative' }] });
+    await tick();
+    expect(spoken).toEqual([]); // 3 words: wait for more
+    emit({ type: 'slr.transcript.delta', segments: [{ text: 'I think we', status: 'final' }, { text: 'should move', status: 'final' }, { text: 'the', status: 'tentative' }] });
+    await tick();
+    expect(spoken).toEqual(['I think we should move']);
+    expect(chat).toEqual([]);
+    expect(c.snap.turn).toBe('signing');
+    emit({ type: 'slr.transcript.done', text: 'I think we should move the launch to Friday.', confidence: 0.9 });
+    await tick();
+    expect(spoken).toEqual(['I think we should move', 'the launch to Friday.']);
+    expect(chat).toEqual(['James (via ASL): I think we should move the launch to Friday.']);
+    expect(c.snap.spoken.map((l) => l.text)).toEqual(['I think we should move the launch to Friday.']);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('speak while signing is off when review is on, and when the setting is off', async () => {
+    for (const s of [{ ...hf, reviewBeforeSpeaking: true }, { ...hf, speakWhileSigning: false }]) {
+      const { c, spoken, emit } = setup(s);
+      await c.connect();
+      emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+      emit({ type: 'slr.transcript.delta', segments: [{ text: 'I think we should move', status: 'final' }] });
+      await tick();
+      expect(spoken).toEqual([]);
+    }
+  });
+
   it('queues back-to-back sentences and speaks them in order', async () => {
     let release!: () => void;
     const { c, spoken, emit } = setup(hf);

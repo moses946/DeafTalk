@@ -17,7 +17,7 @@ import { TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBr
 
 declare global {
   interface Window {
-    __deaftalk?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings };
+    __deaftalk?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; text?: string; error?: string }[] };
   }
 }
 
@@ -117,6 +117,7 @@ declare global {
     reviewBeforeSpeaking: s.reviewBeforeSpeaking,
     handsFree: s.handsFree,
     autoSlg: s.autoSlg,
+    speakWhileSigning: s.speakWhileSigning,
   });
 
   // ---- platform for the controller ------------------------------------------------------
@@ -159,13 +160,32 @@ declare global {
     return JSON.parse(r.text!) as { url: string; duration?: number };
   }
 
+  // Voice audio fetched ahead of time (chunks and queued lines), keyed by the exact text.
+  const prefetched = new Map<string, Promise<FetchResponse>>();
+  function voiceFor(text: string) {
+    const p = api('/api/speak', { text, voice: settings?.voice }, true);
+    p.catch(() => {});
+    return p;
+  }
+
   let mockEngine: MockEngine | null = null;
   let chimeNext = false;
 
   const platform: Platform = {
     createEngine(h: EngineHandlers): Engine {
       if (settings?.sampleMode) return (mockEngine = new MockEngine(h));
-      const rt = new RealtimeSession(h);
+      // Keep the last events on window.__deaftalk.events so a silent avatar can be diagnosed.
+      const logged: EngineHandlers = {
+        ...h,
+        onEvent: (e) => {
+          const ev = (state.events ??= []);
+          ev.push({ t: Date.now(), type: e.type, text: typeof e.text === 'string' ? e.text.slice(0, 80) : undefined, error: e.error?.message });
+          if (ev.length > 60) ev.shift();
+          if (e.type === 'error') console.warn('[DeafTalk] Sign-Speak error:', e.error);
+          h.onEvent(e);
+        },
+      };
+      const rt = new RealtimeSession(logged);
       const clip = new ClipEngine(h, { recognize, renderSign });
       const live: Engine = {
         // The session's own peer connection uses the unhooked constructor, so the avatar
@@ -191,16 +211,25 @@ declare global {
       return s.getVideoTracks()[0] ?? null;
     },
     meetingAudio: () => (remote.count ? remote.track : null),
+    prefetch(text: string) {
+      if (prefetched.has(text)) return;
+      prefetched.set(text, voiceFor(text));
+      // Keep the cache small: drop the oldest.
+      if (prefetched.size > 8) prefetched.delete(prefetched.keys().next().value as string);
+    },
     async speak(text: string) {
-      const r = await api('/api/speak', { text, voice: settings?.voice }, true);
-      if (!r.ok || !r.data) throw new Error(errorOf(r));
+      // Start fetching the voice right away; Meet's unmute happens while it downloads.
+      const fetching = prefetched.get(text) ?? voiceFor(text);
+      prefetched.delete(text);
       // One unmute for the chime and the words, so Meet's mic doesn't flicker.
       await meet.withMicOn(async () => {
+        const r = await fetching;
+        if (!r.ok || !r.data) throw new Error(errorOf(r));
         if (chimeNext) {
           chimeNext = false;
           await mixer.chime();
         }
-        await mixer.play(r.data!);
+        await mixer.play(r.data);
       });
     },
     // The chime plays right before the next spoken line (the announcement).
@@ -219,6 +248,8 @@ declare global {
     if (!s.enabled) return;
     while (!meet.inCall()) await new Promise((r) => setTimeout(r, 1000));
     if (state.controller) return;
+    // Wake the (free-tier) server now so the first spoken line isn't slow.
+    void bridgeFetch({ url: `${s.serverUrl.replace(/\/$/, '')}/api/health`, method: 'GET', headers: {} });
     const controller = new Controller(platform, toControllerSettings(s));
     state.controller = controller;
     new Panel(controller, document.body, {
@@ -238,6 +269,7 @@ declare global {
     (window as any).__deaftalkMock = () => mockEngine;
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => void mountWhenInCall());
-  else void mountWhenInCall();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => mountWhenInCall().catch((e) => console.error('[DeafTalk] could not mount the panel:', e)));
+  else mountWhenInCall().catch((e) => console.error('[DeafTalk] could not mount the panel:', e));
+
 })();

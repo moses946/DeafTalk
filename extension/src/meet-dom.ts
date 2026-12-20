@@ -44,7 +44,10 @@ export async function setMic(on: boolean): Promise<boolean> {
   if (muted === null) return false;
   if (muted === !on) return true;
   micButton()?.click();
-  await sleep(250);
+  for (let i = 0; i < 12; i++) {
+    await sleep(25);
+    if (micMuted() === !on) return true;
+  }
   return micMuted() === !on;
 }
 

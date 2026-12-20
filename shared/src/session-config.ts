@@ -32,7 +32,7 @@ export interface RealtimeSessionConfig {
     model: SlrModel;
     /** Preview: lock phrases while the user is still signing. */
     continuous: boolean;
-    eagerness: 'balanced';
+    eagerness: 'eager' | 'balanced' | 'patient';
     interim: { model: 'iris.5.glimpse'; rate_hz: number };
     sign_activity_detection?: { enabled: boolean; autotrigger: boolean };
   };
@@ -68,7 +68,8 @@ export function buildSession(opts: SessionOptions = {}): {
     slr: {
       model,
       continuous: true,
-      eagerness: 'balanced',
+      // 'eager' locks words sooner after a pause: the fastest path to speech.
+      eagerness: 'eager',
       interim: { model: 'iris.5.glimpse', rate_hz: 3 },
       ...(handsFree ? { sign_activity_detection: { enabled: true, autotrigger: true } } : {}),
     },

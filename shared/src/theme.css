@@ -74,7 +74,7 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
   width: 380px;
   max-width: calc(100vw - 24px);
-  max-height: calc(100vh - 24px);
+  max-height: calc(100vh - 120px);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -109,6 +109,7 @@
 
 .dt-avatar-wrap {
   position: relative;
+  flex-shrink: 0;
   background: var(--dt-surface);
   border-radius: var(--dt-radius);
   aspect-ratio: 4 / 3;
@@ -126,6 +127,7 @@
 }
 
 .dt-captions {
+  flex-shrink: 0;
   background: var(--dt-caption-bg);
   color: var(--dt-caption-text);
   border-radius: var(--dt-radius);
@@ -155,6 +157,8 @@
   padding: 8px 10px;
   font-size: 20px;
   min-height: 2.2em;
+  max-height: 4.6em;
+  overflow-y: auto;
 }
 .dt-seg[data-status='tentative'] { color: var(--dt-text-secondary); }
 .dt-seg[data-status='final'] { font-weight: 700; }
@@ -169,7 +173,7 @@
 .dt-speaking { margin: 0; font-weight: 700; color: var(--dt-success); }
 .dt-btn-small { min-height: 44px; padding: 4px 12px; font-size: 15px; box-shadow: none; }
 .dt-spoken-title { font-size: 15px; margin: 0 0 4px; }
-.dt-spoken ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
+.dt-spoken ol { max-height: 6.5em; overflow-y: auto; margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 4px; }
 .dt-spoken li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 
 .dt-review label { font-weight: 700; display: block; margin-bottom: 4px; }

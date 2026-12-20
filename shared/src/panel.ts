@@ -6,6 +6,7 @@
  */
 import type { Controller, Snapshot } from './controller.ts';
 import themeCss from './theme.css';
+import { setHTML } from './html.ts';
 
 export interface PanelOptions {
   /** Where the panel floats. In the web demo it is placed inline instead. */
@@ -46,7 +47,7 @@ export class Panel {
       Object.assign(this.host.style, { position: 'fixed', right: '16px', bottom: '96px', zIndex: '2147483646' });
     }
     this.root = this.host.attachShadow({ mode: 'open' });
-    this.root.innerHTML = `<style>${themeCss}</style>${TEMPLATE}`;
+    setHTML(this.root as unknown as Element, `<style>${themeCss}</style>${TEMPLATE}`);
     for (const el of this.root.querySelectorAll<HTMLElement>('[data-el]')) this.$[el.dataset.el!] = el;
     if (o.captionSize) this.root.querySelector<HTMLElement>('.dt-root')!.style.setProperty('--dt-caption-size', `${o.captionSize}px`);
     mount.appendChild(this.host);
@@ -147,10 +148,10 @@ export class Panel {
       const box = $.captions;
       const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
       const lines = s.captions.slice(-8).map((t) => `<p>${esc(t)}</p>`).join('');
-      box.innerHTML =
+      setHTML(box,
         `<div class="dt-caption-label" aria-hidden="true">Meeting</div>` +
         (lines || (s.liveCaption ? '' : `<p class="dt-live">Speech in the meeting appears here.</p>`)) +
-        (s.liveCaption ? `<p class="dt-live">${esc(s.liveCaption)}</p>` : '');
+        (s.liveCaption ? `<p class="dt-live">${esc(s.liveCaption)}</p>` : ''));
       if (nearBottom) box.scrollTop = box.scrollHeight;
       // Screen readers get finished lines only, not every partial word.
       if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
@@ -180,9 +181,10 @@ export class Panel {
     // Lines already spoken, each correctable.
     if (!prev || prev.spoken !== s.spoken) {
       $.spokenBox.hidden = !s.spoken.length;
-      $.spokenList.innerHTML = s.spoken
+      setHTML($.spokenList, s.spoken
         .map((l) => `<li><span>${esc(l.text)}</span> <button class="dt-btn dt-btn-small" type="button" data-id="${l.id}" aria-label="Correct: ${esc(l.text)}">Correct</button></li>`)
-        .join('');
+        .join(''));
+      $.spokenList.scrollTop = $.spokenList.scrollHeight;
     }
     $.speakingNow.hidden = !s.speaking;
     $.soundOn.hidden = !s.soundBlocked;
@@ -191,11 +193,12 @@ export class Panel {
     $.alert.hidden = !s.announcing;
     $.signingBox.hidden = s.turn !== 'signing';
     if (s.turn === 'signing') {
-      $.signingBox.innerHTML = s.signing.length
+      setHTML($.signingBox, s.signing.length
         ? s.signing.map((g) => `<span class="dt-seg" data-status="${g.status ?? 'final'}">${esc(g.text)}</span>`).join(' ')
         : s.handsFree && !s.paused
           ? `<span class="dt-hint dt-pulse">Reading your signing…</span>`
-          : `<span class="dt-hint dt-pulse">Sign to the camera now. Press <kbd>Alt</kbd>+<kbd>S</kbd> or “Done signing” when you finish.</span>`;
+          : `<span class="dt-hint dt-pulse">Sign to the camera now. Press <kbd>Alt</kbd>+<kbd>S</kbd> or “Done signing” when you finish.</span>`);
+      $.signingBox.scrollTop = $.signingBox.scrollHeight;
     }
 
     // Review

@@ -8,6 +8,7 @@
 import { attentionLine, cleanName, speakingLine } from './session-config.ts';
 import type { MintedSession, SessionState, SignSpeakEvent } from './realtime.ts';
 import { SpeechToSignRelay, type AutoSlg } from './relay.ts';
+import { Chunker, lockedText } from './chunker.ts';
 
 export interface Engine {
   start(opts: { mint: () => Promise<MintedSession>; videoTrack?: MediaStreamTrack | null; audioTrack?: MediaStreamTrack | null }): Promise<void>;
@@ -36,6 +37,8 @@ export interface Platform {
   meetingAudio(): MediaStreamTrack | null;
   /** Speak text to the meeting (into the mic in Meet, out loud in the demo). Resolves when done. */
   speak(text: string): Promise<void>;
+  /** Start fetching the voice for text that will be spoken soon (optional; speeds up speak()). */
+  prefetch?(text: string): void;
   /** Whether this page may play audio right now ('suspended' = blocked until a click). */
   audioState?(): string;
   /** Unlock audio; must be called from a click or key press. */
@@ -52,6 +55,8 @@ export interface Settings {
   reviewBeforeSpeaking: boolean;
   handsFree: boolean;
   autoSlg: AutoSlg;
+  /** Speak locked words in chunks while the user is still signing (default on; needs review off). */
+  speakWhileSigning?: boolean;
 }
 
 export type TurnState = 'off' | 'connecting' | 'waiting' | 'ready' | 'signing' | 'reviewing' | 'speaking' | 'error';
@@ -136,7 +141,9 @@ export class Controller {
   private listeners = new Set<(s: Snapshot) => void>();
   private awaitingDone = false;
   private camera: MediaStreamTrack | null = null;
-  private queue: Array<{ say: string; chat: string; text: string; done: () => void }> = [];
+  /** chat/text null: a chunk of a sentence, recorded once the whole sentence is done. */
+  private queue: Array<{ say: string; chat: string | null; text: string | null; done: () => void }> = [];
+  private chunker = new Chunker();
   private draining = false;
   private lastSpokenAt = -Infinity;
   private handTimer: ReturnType<typeof setTimeout> | undefined;
@@ -216,6 +223,7 @@ export class Controller {
   async beginSign() {
     if (this.snap.turn !== 'ready') return;
     this.set({ turn: 'signing', signing: [], review: '', confidence: null, message: null, correcting: false });
+    this.chunker.reset();
     this.engine.slrStart();
     await this.announceIfNeeded();
   }
@@ -251,8 +259,12 @@ export class Controller {
     }
   }
 
-  /** Queue a sentence for the meeting. Resolves once it has been spoken (or failed). */
-  private enqueue(text: string, correction = false): Promise<void> {
+  /**
+   * Queue a sentence for the meeting. Resolves once it has been spoken (or failed).
+   * `chunk`: part of a sentence still being signed (no chat line, not listed yet).
+   * `full`: this is the last part of a chunked sentence; chat and the list get the whole of it.
+   */
+  private enqueue(text: string, correction = false, chunk = false, full?: string): Promise<void> {
     const t = text.trim();
     const startOfTurn = this.prefixNext || (this.now() - this.lastSpokenAt >= TURN_GAP_MS && !this.queue.length && !this.draining);
     this.prefixNext = false;
@@ -260,11 +272,25 @@ export class Controller {
     // The voice is the signer's own Meet mic, so Meet shows who is speaking; the name prefix
     // is only used when the user asked to be announced.
     const say = this.settings.announce && startOfTurn && !correction ? speakingLine(this.name, body) : body;
-    const chat = `${this.name} (via ASL${correction ? ', correction' : ''}): ${t}`;
+    const whole = full ?? t;
+    const chat = chunk ? null : `${this.name} (via ASL${correction ? ', correction' : ''}): ${whole}`;
+    // Fetch the voice now, so it is ready when the queue reaches this line.
+    this.p.prefetch?.(say);
     return new Promise((done) => {
-      this.queue.push({ say, chat, text: body, done });
+      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done });
       void this.drain();
     });
+  }
+
+  /** Speak locked words while signing: on by default, off when every sentence is reviewed. */
+  private get chunking() {
+    return (this.settings.speakWhileSigning ?? true) && !this.settings.reviewBeforeSpeaking && !this.snap.clipMode && !this.snap.sampleText;
+  }
+
+  /** Add a line to chat and to the "Said to the meeting" list. */
+  private record(text: string) {
+    void this.p.postChat?.(`${this.name} (via ASL): ${text}`);
+    this.set({ spoken: [...this.snap.spoken, { id: ++this.spokenId, text }].slice(-5) });
   }
 
   private async drain() {
@@ -277,11 +303,13 @@ export class Controller {
       try {
         await this.p.speak(item.say);
         this.lastSpokenAt = this.now();
-        void this.p.postChat?.(item.chat);
-        this.set({
-          spoken: [...this.snap.spoken, { id: ++this.spokenId, text: item.text }].slice(-5),
-          message: { kind: 'success', text: 'Spoken to the meeting.' },
-        });
+        if (item.chat) void this.p.postChat?.(item.chat);
+        if (item.text !== null) {
+          this.set({
+            spoken: [...this.snap.spoken, { id: ++this.spokenId, text: item.text }].slice(-5),
+            message: { kind: 'success', text: 'Spoken to the meeting.' },
+          });
+        }
       } catch (e) {
         this.set({ message: { kind: 'error', text: `Could not speak: ${friendlyError(e)}` } });
       }
@@ -350,6 +378,7 @@ export class Controller {
       this.engine.slrStop();
     }
     if (this.snap.turn === 'signing' || this.snap.turn === 'reviewing') {
+      this.chunker.reset();
       this.set({ turn: 'ready', review: '', signing: [], message: null, correcting: false });
       if (!this.draining) this.lowerHandLater();
     }
@@ -384,6 +413,7 @@ export class Controller {
         this.set({ signerActive: signing });
         if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
           this.set({ turn: 'signing', signing: [], confidence: null, message: null });
+          this.chunker.reset();
           void this.announceIfNeeded();
         }
         break;
@@ -391,11 +421,17 @@ export class Controller {
       case 'slr.transcript.delta': {
         if (this.snap.turn !== 'signing') {
           // Hands-free: sign activity detection started recognition by itself.
-          if (this.handsFreeActive && this.snap.turn === 'ready') this.set({ turn: 'signing' });
-          else return;
+          if (this.handsFreeActive && this.snap.turn === 'ready') {
+            this.set({ turn: 'signing' });
+            this.chunker.reset();
+          } else return;
         }
         const segs: Segment[] = Array.isArray(e.segments) && e.segments.length ? e.segments : [{ text: e.text ?? '', status: 'tentative' }];
         this.set({ signing: segs });
+        if (this.chunking) {
+          const chunk = this.chunker.onLocked(lockedText(segs, MIN_AUTO_CONFIDENCE));
+          if (chunk) void this.enqueue(chunk, false, true);
+        }
         break;
       }
       case 'session.admitted':
@@ -407,6 +443,16 @@ export class Controller {
         const manual = this.awaitingDone;
         this.awaitingDone = false;
         const text = String(e.text ?? '').trim();
+        if (this.chunker.spokenWords) {
+          // Part of this sentence is already out: say the rest now, no review (Correct still works).
+          const rest = text ? this.chunker.remainder(text) : '';
+          const full = text || '';
+          this.chunker.reset();
+          this.set({ turn: 'ready', signing: [], review: '', confidence: typeof e.confidence === 'number' ? e.confidence : null, message: null });
+          if (rest) void this.enqueue(rest, false, false, full);
+          else if (full) this.record(full);
+          break;
+        }
         if (!text) {
           this.set({ turn: 'ready', signing: [], message: manual ? { kind: 'info', text: 'No signing was recognised. Try again, facing the camera.' } : null });
           if (!this.draining) this.lowerHandLater();

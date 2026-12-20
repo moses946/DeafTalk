@@ -13,6 +13,8 @@ export interface ExtSettings {
   announce: boolean;
   reviewBeforeSpeaking: boolean;
   handsFree: boolean;
+  /** Speak locked words in chunks while still signing (needs review off). */
+  speakWhileSigning: boolean;
   includeMic: boolean;
   /** Also play DeafTalk's voice on this computer (for testing alone; use headphones). */
   monitorOwnVoice: boolean;
@@ -31,6 +33,7 @@ export const DEFAULT_SETTINGS: ExtSettings = {
   announce: false,
   reviewBeforeSpeaking: false,
   handsFree: true,
+  speakWhileSigning: true,
   includeMic: false,
   monitorOwnVoice: false,
   captionSize: 24,

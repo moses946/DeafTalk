@@ -118,6 +118,7 @@ The camera and microphone use Meet's existing permission, so DeafTalk doesn't as
 Settings you can change later:
 - the recognition model: Glance (fastest), View, or Gaze (most accurate)
 - hands-free mode, where signing toward the camera starts and stops recognition
+- **speak while I sign** (on by default, needs review off): words IRIS 5 has locked are spoken a few at a time while you are still signing, and the rest when you stop. Chat and the *Said to the meeting* list get the whole sentence once
 - the avatar
 - caption size, from 18 to 40 px
 - whether your real mic sound is also sent
@@ -159,7 +160,7 @@ flowchart LR
 |---|---|---|
 | **Server** | [`server/src/app.ts`](server/src/app.ts) | Holds the Sign-Speak secret key. Mints one-session realtime secrets (session config fixed on the server), text to speech, IRIS 5 clip recognition, avatar clips. Origin allowlist and per-client rate limits. Also serves the web demo. |
 | **Sign-Speak client** | [`shared/src/signspeak.ts`](shared/src/signspeak.ts) | REST calls: client secrets, `audio/speech`, `sign/translations` (polled), `sign/generations` (polled). |
-| **Session config** | [`shared/src/session-config.ts`](shared/src/session-config.ts) | One realtime session with `slr` (IRIS 5 Glance, Glimpse interim, continuous) + `asr` (`asr.1`) + `slg` (`slg.3.md`, solid backdrop). The announcement lines. |
+| **Session config** | [`shared/src/session-config.ts`](shared/src/session-config.ts) | One realtime session with `slr` (IRIS 5 Glance, Glimpse interim, continuous, `eagerness: eager`) + `asr` (`asr.1`) + `slg` (`slg.3.md`, solid backdrop). The announcement lines. |
 | **Realtime client** | [`shared/src/realtime.ts`](shared/src/realtime.ts) | WebRTC as in Sign-Speak's realtime guide: audio section first, trickle ICE, `sign-speak-events` data channel, events queued until `session.admitted`. |
 | **Clip engine and fallback** | [`shared/src/clip-engine.ts`](shared/src/clip-engine.ts) | Clip mode: records the camera (MP4), IRIS 5 via REST, avatar as rendered clips. `FallbackEngine` switches to it if the live session can't connect. |
 | **Controller** | [`shared/src/controller.ts`](shared/src/controller.ts) | Turn-taking: ready → signing → reviewing → speaking. The listen flow runs alongside. Knows nothing about Meet or the DOM. |
