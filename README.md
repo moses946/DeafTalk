@@ -113,7 +113,7 @@ The camera and microphone use Meet's existing permission, so DeafTalk doesn't as
    - Press **Save**. The hosted server address is already filled in.
 4. **Join a Google Meet call.** The DeafTalk panel appears at the bottom right. Press **Start DeafTalk** and wait for **Ready**.
 5. **Sign:** the panel says *“Hands-free on: just sign toward the camera.”* Sign, and the panel shows *“Signing detected…”* and your words as they lock in. When you stop, the sentence is spoken to the meeting. Use **Correct** to fix a line, or **Pause** to stop detection. <kbd>Alt</kbd>+<kbd>S</kbd> still starts and finishes signing by hand.
-6. **Listen:** when colleagues talk, captions and the avatar appear in the panel.
+6. **Listen:** click the **DeafTalk icon** in Chrome's toolbar once per meeting (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>). It shows **ON**, and DeafTalk hears the meeting through `chrome.tabCapture`, with no share picker. If DeafTalk wasn't started yet, the same click starts it. When colleagues talk, the avatar signs and the line it is signing appears under it. Click the icon again to stop. (Pin the icon: puzzle-piece menu → pin DeafTalk.)
 
 Settings you can change later:
 - the recognition model: Glance (fastest), View, or Gaze (most accurate)
@@ -289,6 +289,9 @@ Quota and rate errors (402, 429, 503, 504) are passed through so the UI can expl
 | Variable | Meaning |
 |---|---|
 | `SIGN_SPEAK_API_KEY` | Sign-Speak secret key (`s8k_sk_…`). Without it, the demo is still served and the API answers 503. |
+| `ELEVENLABS_API_KEY` | Optional. Natural voices for the spoken English (ElevenLabs, `eleven_flash_v2_5`, fast). Without it, or if ElevenLabs fails, Sign-Speak `tts.1` speaks. `/api/health` shows which voice is in use. |
+| `ELEVENLABS_VOICE_FEMALE`, `ELEVENLABS_VOICE_MALE` | Optional exact ElevenLabs voice ids for the *Female* and *Male* voice settings. Without them, the server picks a female and a male voice from the account's default voices. |
+| `ELEVENLABS_MODEL` | Optional. Defaults to `eleven_flash_v2_5`. |
 | `ALLOWED_ORIGINS` | Extra web origins allowed to call the API (Meet and the demo's own origin are always allowed). |
 | `SIGN_SPEAK_AUTH_HEADER` | `x-api-key` sends the key in `X-API-Key` instead of `Authorization: Bearer`. |
 | `PORT` | Default 8787. |

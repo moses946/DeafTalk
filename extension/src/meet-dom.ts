@@ -85,11 +85,25 @@ export async function postChat(text: string): Promise<boolean> {
 let leases = 0;
 let restoreMute = false;
 let restoreTimer: ReturnType<typeof setTimeout> | undefined;
+let holdOpen = false;
+/** Meet needs a moment after unmuting before sound really goes out; without it the first words are cut. */
+const UNMUTE_SETTLE_MS = 450;
+
+/**
+ * Keep Meet's mic open between lines. Used when the real microphone is not in the mix, so an
+ * open mic sends only silence and DeafTalk's voice, and lines start without an unmute delay.
+ */
+export function setHoldMicOpen(on: boolean) {
+  holdOpen = on;
+}
+
 export async function withMicOn<T>(fn: () => Promise<T>): Promise<T> {
   clearTimeout(restoreTimer);
   if (leases++ === 0) {
     const muted = micMuted();
-    restoreMute = muted === true && (await setMic(true));
+    const unmuted = muted === true && (await setMic(true));
+    restoreMute = unmuted && !holdOpen;
+    if (unmuted) await sleep(UNMUTE_SETTLE_MS);
   }
   try {
     return await fn();

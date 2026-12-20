@@ -130,37 +130,66 @@ export class MicMixer {
   }
 }
 
+/**
+ * The meeting's sound, collected from Meet's own peer connections (no tab share needed).
+ *
+ * This follows the Signvrse meeting interpreter, which shipped the same capture: a dedicated
+ * AudioContext made when the first track arrives, each remote track wired straight into one
+ * MediaStreamDestination, resumed on the user's clicks. No media element sinks: an earlier
+ * version also attached every track to a muted <audio>, and the mix came out silent in Meet.
+ */
 export class RemoteAudioCollector {
-  readonly ctx: AudioContext;
-  private dest: MediaStreamAudioDestinationNode;
-  private sources = new Map<string, { node: MediaStreamAudioSourceNode; sink: HTMLAudioElement }>();
+  private _ctx: AudioContext | null = null;
+  private dest: MediaStreamAudioDestinationNode | null = null;
+  private meter: AnalyserNode | null = null;
+  private sources = new Map<string, MediaStreamAudioSourceNode>();
   onChange?: (track: MediaStreamTrack | null) => void;
 
-  constructor(ctx?: AudioContext) {
-    this.ctx = ctx ?? new AudioContext();
-    this.dest = this.ctx.createMediaStreamDestination();
+  private ensure() {
+    if (!this._ctx) {
+      this._ctx = new AudioContext();
+      this.dest = this._ctx.createMediaStreamDestination();
+      this.meter = this._ctx.createAnalyser();
+    }
+    return { ctx: this._ctx, dest: this.dest!, meter: this.meter! };
+  }
+
+  get ctx(): AudioContext {
+    return this.ensure().ctx;
   }
 
   add(track: MediaStreamTrack) {
     if (track.kind !== 'audio' || this.sources.has(track.id)) return;
-    const stream = new MediaStream([track]);
-    // Chrome only feeds remote WebRTC audio into Web Audio if it is also attached to a media element.
-    const sink = new Audio();
-    sink.muted = true;
-    sink.srcObject = stream;
-    sink.play().catch(() => {});
-    const node = this.ctx.createMediaStreamSource(stream);
-    node.connect(this.dest);
-    this.sources.set(track.id, { node, sink });
+    const { ctx, dest, meter } = this.ensure();
+    try {
+      const node = ctx.createMediaStreamSource(new MediaStream([track]));
+      node.connect(dest);
+      node.connect(meter);
+      this.sources.set(track.id, node);
+    } catch {
+      return; // the track ended before we could wire it
+    }
     track.addEventListener('ended', () => this.remove(track.id));
     this.onChange?.(this.track);
   }
 
+  /** Resume the context; call from a click or key press (autoplay rules). */
+  resume() {
+    if (this._ctx && this._ctx.state !== 'running') void this._ctx.resume().catch(() => {});
+  }
+
+  /** Current peak level of the meeting's sound, 0..1 (for diagnostics). */
+  level(): number {
+    if (!this.meter) return 0;
+    const buf = new Float32Array(this.meter.fftSize);
+    this.meter.getFloatTimeDomainData(buf);
+    let p = 0;
+    for (const v of buf) p = Math.max(p, Math.abs(v));
+    return p;
+  }
+
   remove(id: string) {
-    const s = this.sources.get(id);
-    if (!s) return;
-    s.node.disconnect();
-    s.sink.srcObject = null;
+    this.sources.get(id)?.disconnect();
     this.sources.delete(id);
   }
 
@@ -169,6 +198,42 @@ export class RemoteAudioCollector {
   }
 
   get track(): MediaStreamTrack {
+    return this.ensure().dest.stream.getAudioTracks()[0];
+  }
+}
+
+/**
+ * A live audio track built from PCM chunks (the meeting's sound sent over from the offscreen
+ * tab capture). Chunks are scheduled back to back into a MediaStreamDestination: the result is
+ * a local track, which Sign-Speak's sender takes like any microphone.
+ */
+export class PcmTrack {
+  private ctx = new AudioContext();
+  private dest = this.ctx.createMediaStreamDestination();
+  private next = 0;
+
+  get track(): MediaStreamTrack {
     return this.dest.stream.getAudioTracks()[0];
+  }
+
+  resume() {
+    if (this.ctx.state !== 'running') void this.ctx.resume().catch(() => {});
+  }
+
+  /** 16-bit mono samples at `rate`. */
+  push(samples: Int16Array, rate: number) {
+    if (!samples.length) return;
+    this.resume();
+    const buf = this.ctx.createBuffer(1, samples.length, rate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < samples.length; i++) ch[i] = samples[i] / 0x8000;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(this.dest);
+    const now = this.ctx.currentTime;
+    // A small cushion against jitter; if we fall behind by more than a second, catch up.
+    if (this.next < now + 0.02 || this.next > now + 1) this.next = now + 0.06;
+    src.start(this.next);
+    this.next += buf.duration;
   }
 }

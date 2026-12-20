@@ -1,5 +1,7 @@
 /**
- * The DeafTalk panel: avatar, live captions, Sign button and review box.
+ * The DeafTalk panel, in two parts: the meeting signed by the avatar (with the line it is
+ * signing), and you (the line being spoken for you, with Correct). Everything else appears
+ * only while it is needed.
  * Rendered into a shadow root so the host page's styles cannot reach it, and vice versa.
  * The structure is built once; each snapshot only updates text and visibility, so focus
  * and the caret in the review box are never lost.
@@ -58,6 +60,7 @@ export class Panel {
   private wire() {
     const { $, c } = this;
     $.connect.addEventListener('click', () => void c.connect());
+    $.hearBtn.addEventListener('click', () => void c.hearMeeting());
     $.sign.addEventListener('click', () => this.toggleSign());
     $.speak.addEventListener('click', () => void c.submit(($.review as HTMLTextAreaElement).value));
     $.resign.addEventListener('click', () => c.resign());
@@ -82,7 +85,8 @@ export class Panel {
       const root = this.root.querySelector('.dt-panel')!;
       const min = root.classList.toggle('dt-minimized');
       $.minimize.setAttribute('aria-expanded', String(!min));
-      $.minimize.textContent = min ? 'Show' : 'Hide';
+      $.minimize.textContent = min ? '+' : '–';
+      $.minimize.setAttribute('aria-label', min ? 'Show panel' : 'Hide panel');
     });
     $.badge.hidden = !this.o.badge;
     $.badge.textContent = this.o.badge ?? '';
@@ -114,16 +118,14 @@ export class Panel {
     const { $ } = this;
     const prev = this.last;
     this.last = s;
+    const live = !['off', 'error', 'connecting', 'waiting'].includes(s.turn);
 
+    // Header: one status pill.
     const turnLabel = s.speaking && s.turn === 'ready' ? TURN_LABEL.speaking : TURN_LABEL[s.turn];
-    $.status.textContent = turnLabel + (s.turn === 'waiting' && s.queuePosition ? ` (#${s.queuePosition})` : '');
+    $.status.textContent = turnLabel + (s.turn === 'waiting' && s.queuePosition ? ` #${s.queuePosition}` : '');
     $.status.dataset.turn = s.speaking && s.turn === 'ready' ? 'speaking' : s.turn;
 
-    // Connect / setup
-    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
-    $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start DeafTalk';
-
-    // Avatar
+    // ---- Part 1: the meeting, signed. Avatar with what it is signing over it. ----
     const video = $.avatar as HTMLVideoElement;
     if (s.avatarClip) {
       if (s.avatarClip !== prev?.avatarClip || s.avatarText !== prev?.avatarText) {
@@ -140,71 +142,69 @@ export class Panel {
     $.avatarEmpty.hidden = !!(s.avatar || s.avatarClip);
     $.avatarEmpty.textContent =
       s.turn === 'waiting' ? 'Waiting for a free interpreter slot…' : s.turn === 'connecting' ? 'Connecting…' : 'The signing avatar appears here.';
-    $.avatarSays.hidden = !s.avatarText;
-    $.avatarSays.textContent = s.avatarText ? `Signing: ${s.avatarText}` : '';
+    // The caption under the avatar: what it is signing now, else what is being said, else the last line.
+    const caption = s.avatarText || s.liveCaption || s.captions[s.captions.length - 1] || '';
+    $.caption.hidden = !caption;
+    $.caption.classList.toggle('dt-avatar-says', !!s.avatarText);
+    $.caption.classList.toggle('dt-live', !s.avatarText && !!s.liveCaption);
+    if ($.caption.textContent !== caption) $.caption.textContent = caption;
+    // Screen readers get finished lines only, not every partial word.
+    if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
+    // Fallback only: offered while nothing has been heard yet (DeafTalk normally hears Meet by itself).
+    $.hear.hidden = !s.canHearMeeting || s.hearingMeeting || !live || !!caption;
 
-    // Meeting captions
-    if (!prev || prev.captions !== s.captions || prev.liveCaption !== s.liveCaption) {
-      const box = $.captions;
-      const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
-      const lines = s.captions.slice(-8).map((t) => `<p>${esc(t)}</p>`).join('');
-      setHTML(box,
-        `<div class="dt-caption-label" aria-hidden="true">Meeting</div>` +
-        (lines || (s.liveCaption ? '' : `<p class="dt-live">Speech in the meeting appears here.</p>`)) +
-        (s.liveCaption ? `<p class="dt-live">${esc(s.liveCaption)}</p>` : ''));
-      if (nearBottom) box.scrollTop = box.scrollHeight;
-      // Screen readers get finished lines only, not every partial word.
-      if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
-    }
+    // ---- Part 2: you. What is being said for you, and Correct. ----
+    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
+    $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start DeafTalk';
+    $.you.hidden = !live;
 
-    // Sign controls
-    const live = !['off', 'error', 'connecting', 'waiting'].includes(s.turn);
-    $.signRow.hidden = !live || s.turn === 'reviewing';
+    // State line: hands-free, with Pause.
+    $.handsFree.hidden = !s.handsFree;
+    $.handsFreeText.textContent = s.paused ? 'Paused' : s.signerActive ? 'Signing detected' : 'Listening for signing';
+    $.handsFree.dataset.active = String(s.signerActive && !s.paused);
+    $.pause.textContent = s.paused ? 'Resume' : 'Pause';
+    $.pause.setAttribute('aria-pressed', String(s.paused));
+
+    // Push-to-sign, only when hands-free is off (Alt+S always works).
+    $.signRow.hidden = s.handsFree || s.turn === 'reviewing';
     const signBtn = $.sign as HTMLButtonElement;
     signBtn.disabled = !(s.turn === 'ready' || s.turn === 'signing');
     signBtn.textContent = s.turn === 'signing' ? '✋ Done signing' : '🤟 Sign';
     signBtn.setAttribute('aria-pressed', String(s.turn === 'signing'));
     $.cancel.hidden = s.turn !== 'signing';
 
-    // Hands-free: Sign-Speak Sign Activity Detection starts and stops recognition by itself.
-    $.handsFree.hidden = !live || !s.handsFree || s.turn === 'reviewing';
-    $.handsFreeText.textContent = s.paused
-      ? 'Hands-free is paused: signing is not detected.'
-      : s.signerActive
-        ? 'Signing detected…'
-        : 'Hands-free on: just sign toward the camera.';
-    $.handsFreeText.classList.toggle('dt-pulse', s.signerActive && !s.paused);
-    $.handsFree.dataset.active = String(s.signerActive && !s.paused);
-    $.pause.textContent = s.paused ? 'Resume' : 'Pause';
-    $.pause.setAttribute('aria-pressed', String(s.paused));
-
-    // Lines already spoken, each correctable.
-    if (!prev || prev.spoken !== s.spoken) {
-      $.spokenBox.hidden = !s.spoken.length;
-      setHTML($.spokenList, s.spoken
-        .map((l) => `<li><span>${esc(l.text)}</span> <button class="dt-btn dt-btn-small" type="button" data-id="${l.id}" aria-label="Correct: ${esc(l.text)}">Correct</button></li>`)
-        .join(''));
-      $.spokenList.scrollTop = $.spokenList.scrollHeight;
-    }
-    $.speakingNow.hidden = !s.speaking;
-    $.soundOn.hidden = !s.soundBlocked;
-    if (s.soundBlocked && !prev?.soundBlocked) $.srStatus.textContent = 'Sound is blocked by the browser. Press the turn sound on button.';
-
-    $.alert.hidden = !s.announcing;
-    $.signingBox.hidden = s.turn !== 'signing';
-    if (s.turn === 'signing') {
-      setHTML($.signingBox, s.signing.length
-        ? s.signing.map((g) => `<span class="dt-seg" data-status="${g.status ?? 'final'}">${esc(g.text)}</span>`).join(' ')
-        : s.handsFree && !s.paused
-          ? `<span class="dt-hint dt-pulse">Reading your signing…</span>`
-          : `<span class="dt-hint dt-pulse">Sign to the camera now. Press <kbd>Alt</kbd>+<kbd>S</kbd> or “Done signing” when you finish.</span>`);
+    // One line at a time: signing in progress, else speaking now, else the last line said.
+    const reviewing = s.turn === 'reviewing';
+    const signing = s.turn === 'signing';
+    $.signingBox.hidden = !signing;
+    if (signing) {
+      setHTML(
+        $.signingBox,
+        s.signing.length
+          ? s.signing.map((g) => `<span class="dt-seg" data-status="${g.status ?? 'final'}">${esc(g.text)}</span>`).join(' ')
+          : `<span class="dt-hint dt-pulse">Reading your signing…</span>`,
+      );
       $.signingBox.scrollTop = $.signingBox.scrollHeight;
     }
+    $.speakingNow.hidden = !s.nowSpeaking || signing || reviewing;
+    $.speakingText.textContent = s.nowSpeaking;
+    const last = s.spoken[s.spoken.length - 1];
+    $.spokenBox.hidden = !last || !!s.nowSpeaking || signing || reviewing;
+    if (!prev || prev.spoken !== s.spoken) {
+      setHTML(
+        $.spokenList,
+        last
+          ? `<li><span>${esc(last.text)}</span><button class="dt-link" type="button" data-id="${last.id}" aria-label="Correct: ${esc(last.text)}">Correct</button></li>`
+          : '',
+      );
+    }
+    $.idle.hidden = !!last || !!s.nowSpeaking || signing || reviewing;
+    $.idle.textContent = s.handsFree ? 'Sign toward the camera; your words are spoken here.' : 'Press Sign (or Alt+S), sign, then Done.';
 
-    // Review
-    $.reviewBox.hidden = s.turn !== 'reviewing';
+    // Review (only when you asked to check, IRIS 5 is unsure, or you press Correct).
+    $.reviewBox.hidden = !reviewing;
     const ta = $.review as HTMLTextAreaElement;
-    if (s.turn === 'reviewing' && prev?.turn !== 'reviewing') {
+    if (reviewing && prev?.turn !== 'reviewing') {
       ta.value = s.review;
       ta.focus();
       ta.select();
@@ -213,23 +213,26 @@ export class Panel {
         : `Your signing reads: ${s.review}. Press Enter to speak it, or edit it first.`;
     }
     $.reviewLabel.textContent = s.correcting ? 'Correct what was said' : 'Check before it is spoken';
-    ($.speak as HTMLButtonElement).textContent = s.correcting ? '🔊 Say the correction' : '🔊 Speak to meeting';
+    ($.speak as HTMLButtonElement).textContent = s.correcting ? 'Say correction' : 'Speak';
     $.confidence.hidden = s.confidence == null && !s.sampleText;
     $.confidence.textContent = s.sampleText
       ? 'Sample sentence: IRIS 5 recognition was not available.'
       : s.confidence != null
-        ? `IRIS 5 confidence: ${Math.round(s.confidence * 100)}%`
+        ? `IRIS 5 confidence ${Math.round(s.confidence * 100)}%${s.confidence < 0.6 ? ' (low, please check)' : ''}`
         : '';
-    if (s.confidence != null && s.confidence < 0.6) $.confidence.textContent += ' — low, please check the text.';
 
-    // Messages
-    $.message.hidden = !s.message;
-    if (s.message) {
-      $.message.dataset.kind = s.message.kind;
-      $.message.textContent = s.message.text;
-      if (s.message !== prev?.message) $.srStatus.textContent = s.message.text;
+    // Things that need you, only while they do.
+    $.alert.hidden = !s.announcing;
+    $.soundOn.hidden = !s.soundBlocked;
+    if (s.soundBlocked && !prev?.soundBlocked) $.srStatus.textContent = 'Sound is blocked by the browser. Press the turn sound on button.';
+    // "Spoken to the meeting" is obvious from the line itself; show only info and errors.
+    const msg = s.message && s.message.kind !== 'success' ? s.message : null;
+    $.message.hidden = !msg;
+    if (msg) {
+      $.message.dataset.kind = msg.kind;
+      $.message.textContent = msg.text;
     }
-    $.mode.textContent = [s.clipMode ? 'Clip mode.' : '', s.autoSlg ? 'Avatar mode: automatic.' : ''].filter(Boolean).join(' ');
+    if (s.message && s.message !== prev?.message) $.srStatus.textContent = s.message.text;
   }
 
   private makeDraggable() {
@@ -262,51 +265,62 @@ const TEMPLATE = /* html */ `
 <div class="dt-root">
   <section class="dt-panel" role="region" aria-label="DeafTalk">
     <div class="dt-header">
-      <h2 class="dt-title">🤟 DeafTalk</h2>
+      <h2 class="dt-title">DeafTalk</h2>
       <span class="dt-badge" data-el="badge" hidden></span>
       <span class="dt-status" data-el="status" data-turn="off">Off</span>
-      <button class="dt-btn dt-btn-icon" data-el="settings" type="button" aria-label="Settings">⚙</button>
-      <button class="dt-btn dt-btn-icon" data-el="minimize" type="button" aria-expanded="true">Hide</button>
+      <button class="dt-icon" data-el="settings" type="button" aria-label="Settings" title="Settings">⚙</button>
+      <button class="dt-icon" data-el="minimize" type="button" aria-expanded="true" aria-label="Hide panel" title="Hide">–</button>
     </div>
     <div class="dt-body">
-      <div data-el="connectRow" class="dt-actions">
-        <button class="dt-btn dt-btn-primary dt-btn-sign" data-el="connect" type="button">Start DeafTalk</button>
-      </div>
-      <div class="dt-avatar-wrap">
-        <video class="dt-avatar" data-el="avatar" muted playsinline aria-label="Signing avatar"></video>
-        <div class="dt-avatar-empty" data-el="avatarEmpty">The signing avatar appears here.</div>
-        <div class="dt-avatar-says" data-el="avatarSays" hidden></div>
-      </div>
-      <div class="dt-captions" data-el="captions" aria-label="Meeting captions"></div>
-      <div class="dt-alert" data-el="alert" role="status" hidden>📣 Telling the meeting you have something to say…</div>
-      <div data-el="signRow" class="dt-actions" hidden>
-        <button class="dt-btn dt-btn-primary dt-btn-sign" data-el="sign" type="button" aria-keyshortcuts="Alt+S">🤟 Sign</button>
-        <button class="dt-btn dt-btn-warn" data-el="cancel" type="button" hidden>Cancel</button>
-      </div>
-      <div class="dt-handsfree" data-el="handsFree" hidden>
-        <span data-el="handsFreeText">Hands-free on: just sign toward the camera.</span>
-        <button class="dt-btn dt-btn-small" data-el="pause" type="button" aria-pressed="false">Pause</button>
-      </div>
-      <p class="dt-speaking" data-el="speakingNow" hidden>🔊 Speaking to the meeting…</p>
-      <button class="dt-btn dt-btn-alert" data-el="soundOn" type="button" hidden>🔇 Sound is blocked by the browser: click to turn it on</button>
-      <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
-      <div class="dt-review" data-el="reviewBox" hidden>
-        <label for="dt-review-text" data-el="reviewLabel">Check before it is spoken</label>
-        <textarea id="dt-review-text" data-el="review" aria-describedby="dt-review-hint"></textarea>
-        <p class="dt-confidence" data-el="confidence"></p>
-        <p class="dt-hint" id="dt-review-hint">Enter speaks it to the meeting. Shift+Enter adds a line. Esc cancels.</p>
-        <div class="dt-actions">
-          <button class="dt-btn dt-btn-primary" data-el="speak" type="button">🔊 Speak to meeting</button>
-          <button class="dt-btn" data-el="resign" type="button">Sign again</button>
-          <button class="dt-btn dt-btn-warn" data-el="cancel2" type="button">Cancel</button>
+      <section class="dt-meeting" aria-label="The meeting, signed">
+        <div class="dt-stage">
+          <div class="dt-avatar-wrap">
+            <video class="dt-avatar" data-el="avatar" muted playsinline aria-label="Signing avatar"></video>
+            <div class="dt-avatar-empty" data-el="avatarEmpty">The signing avatar appears here.</div>
+          </div>
+          <p class="dt-captions" data-el="caption" aria-hidden="true" hidden></p>
         </div>
-      </div>
-      <p class="dt-message" data-el="message" hidden></p>
-      <section class="dt-spoken" data-el="spokenBox" hidden aria-label="Said to the meeting">
-        <h3 class="dt-spoken-title">Said to the meeting</h3>
-        <ol data-el="spokenList"></ol>
+        <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the DeafTalk icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
       </section>
-      <p class="dt-hint"><kbd>Alt</kbd>+<kbd>S</kbd> starts and finishes signing by hand. <span data-el="mode"></span></p>
+
+      <div data-el="connectRow" class="dt-actions">
+        <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start DeafTalk</button>
+      </div>
+
+      <section class="dt-you" data-el="you" aria-label="You" hidden>
+        <div class="dt-you-head">
+          <span class="dt-you-title">You</span>
+          <span class="dt-handsfree" data-el="handsFree" hidden>
+            <span class="dt-dot" aria-hidden="true"></span><span data-el="handsFreeText"></span>
+            <button class="dt-link" data-el="pause" type="button" aria-pressed="false">Pause</button>
+          </span>
+        </div>
+        <div class="dt-alert" data-el="alert" role="status" hidden>📣 Telling the meeting you have something to say…</div>
+        <div class="dt-line">
+          <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
+          <p class="dt-speaking" data-el="speakingNow" hidden><span class="dt-speaking-icon" aria-hidden="true">🔊</span> <span data-el="speakingText"></span></p>
+          <div class="dt-spoken" data-el="spokenBox" hidden aria-label="Last thing said to the meeting"><ol data-el="spokenList"></ol></div>
+          <p class="dt-hint" data-el="idle"></p>
+        </div>
+        <div class="dt-review" data-el="reviewBox" hidden>
+          <label for="dt-review-text" data-el="reviewLabel">Check before it is spoken</label>
+          <textarea id="dt-review-text" data-el="review" aria-describedby="dt-review-hint"></textarea>
+          <p class="dt-confidence" data-el="confidence"></p>
+          <p class="dt-visually-hidden" id="dt-review-hint">Enter speaks it to the meeting. Shift+Enter adds a line. Esc cancels.</p>
+          <div class="dt-actions">
+            <button class="dt-btn dt-btn-primary" data-el="speak" type="button">Speak</button>
+            <button class="dt-btn" data-el="resign" type="button">Sign again</button>
+            <button class="dt-btn" data-el="cancel2" type="button">Cancel</button>
+          </div>
+        </div>
+        <div data-el="signRow" class="dt-actions" hidden>
+          <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="sign" type="button" aria-keyshortcuts="Alt+S">🤟 Sign</button>
+          <button class="dt-btn" data-el="cancel" type="button" hidden>Cancel</button>
+        </div>
+      </section>
+
+      <button class="dt-btn dt-btn-alert" data-el="soundOn" type="button" hidden>🔇 Sound is blocked: click to turn it on</button>
+      <p class="dt-message" data-el="message" hidden></p>
       <div class="dt-visually-hidden" aria-live="polite" data-el="srCaptions"></div>
       <div class="dt-visually-hidden" aria-live="assertive" data-el="srStatus"></div>
     </div>

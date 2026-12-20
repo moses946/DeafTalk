@@ -6,7 +6,7 @@
  *  - RTCPeerConnection hook: other participants' audio is collected for captions.
  *  - Once the user is in a call, the DeafTalk panel is mounted.
  */
-import { MicMixer, RemoteAudioCollector } from '../../shared/src/audio.ts';
+import { MicMixer, PcmTrack, RemoteAudioCollector } from '../../shared/src/audio.ts';
 import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
 import { Controller, type Engine, type EngineHandlers, type Platform } from '../../shared/src/controller.ts';
 import { MockEngine } from '../../shared/src/mock-engine.ts';
@@ -42,6 +42,13 @@ declare global {
       settingsResolve(settings);
       applySettings();
     }
+    if (m.kind === 'tab-audio-pcm') {
+      const bin = atob(m.pcm);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      (iconAudio ??= new PcmTrack()).push(new Int16Array(bytes.buffer), m.rate);
+    }
+    if (m.kind === 'tab-audio-state') onIconCapture(m.on, m.error);
     if (m.kind === 'fetch-result') {
       waiting.get(m.id)?.(m.res);
       waiting.delete(m.id);
@@ -71,12 +78,40 @@ declare global {
 
   // ---- audio hooks --------------------------------------------------------------------
   const mixer = new MicMixer();
-  const remote = new RemoteAudioCollector(mixer.ctx);
+  // Its own AudioContext, made when the first meeting track arrives (as in the Signvrse interpreter).
+  const remote = new RemoteAudioCollector();
+  // Resume audio on any click or key press from the very start, including Meet's "Join now":
+  // the panel's own handlers only exist once the call has started.
+  for (const type of ['pointerdown', 'keydown'] as const) {
+    window.addEventListener(type, () => remote.resume(), { capture: true });
+  }
   const state: NonNullable<Window['__deaftalk']> = { mixer, remote };
   window.__deaftalk = state;
 
   const md = navigator.mediaDevices;
   const origGUM = md.getUserMedia.bind(md);
+  // Kept before Meet loads, in case Meet wraps it for its own screen sharing.
+  const origGDM = md.getDisplayMedia.bind(md);
+  /** The meeting's sound, from sharing this tab's audio (the fallback link in the panel). */
+  let tabAudio: MediaStreamTrack | null = null;
+  /**
+   * The meeting's sound from DeafTalk's toolbar icon: chrome.tabCapture in an offscreen
+   * document (as the Signvrse meeting capture does), sent here as PCM. The preferred path.
+   */
+  let iconAudio: PcmTrack | null = null;
+  let iconOn = false;
+  function onIconCapture(on: boolean, error?: string) {
+    iconOn = on;
+    const c = state.controller;
+    if (error) console.warn('[DeafTalk] tab capture failed:', error);
+    if (!c) return;
+    if (on) {
+      iconAudio ??= new PcmTrack();
+      // One click does it all: start DeafTalk if it isn't running yet.
+      if (c.snap.turn === 'off' || c.snap.turn === 'error') void c.connect();
+      void c.useMeetingAudio(iconAudio.track);
+    } else void c.useMeetingAudio(null);
+  }
   md.getUserMedia = async function (constraints?: MediaStreamConstraints) {
     const s = settings ?? (await Promise.race([settingsReady, new Promise<undefined>((r) => setTimeout(r, 1500))]));
     const stream = await origGUM(constraints);
@@ -93,19 +128,24 @@ declare global {
     return new MediaStream([out, ...stream.getVideoTracks()]);
   };
 
+  // Hook Meet's own peer connections, prototype-preserving so instanceof and Meet's feature
+  // checks keep working. DeafTalk's own Sign-Speak connection uses OrigPC, so it is never collected.
   const OrigPC = window.RTCPeerConnection;
-  class HookedPC extends OrigPC {
-    constructor(config?: RTCConfiguration) {
-      super(config);
-      this.addEventListener('track', (ev) => {
-        if (ev.track.kind === 'audio') remote.add(ev.track);
-      });
-    }
-  }
-  window.RTCPeerConnection = HookedPC as typeof RTCPeerConnection;
+  const HookedPC = function (this: unknown, ...args: ConstructorParameters<typeof RTCPeerConnection>) {
+    const inner = new OrigPC(...args);
+    inner.addEventListener('track', (ev) => {
+      if (ev.track.kind === 'audio') remote.add(ev.track);
+    });
+    return inner;
+  } as unknown as typeof RTCPeerConnection;
+  HookedPC.prototype = OrigPC.prototype;
+  Object.setPrototypeOf(HookedPC, OrigPC);
+  window.RTCPeerConnection = HookedPC;
 
   function applySettings() {
     if (!settings) return;
+    // Without the real mic in the mix, an open Meet mic only carries DeafTalk's voice.
+    meet.setHoldMicOpen(!settings.includeMic);
     mixer.setMicEnabled(settings.includeMic);
     mixer.setMonitor(!!settings.monitorOwnVoice);
     if (state.controller) Object.assign(state.controller.settings, toControllerSettings(settings));
@@ -210,7 +250,34 @@ declare global {
       const s = await origGUM({ video: { width: 640, height: 480, frameRate: 15 } });
       return s.getVideoTracks()[0] ?? null;
     },
-    meetingAudio: () => (remote.count ? remote.track : null),
+    meetingAudio: () => (iconOn && iconAudio ? iconAudio.track : null) ?? tabAudio ?? (remote.count ? remote.track : null),
+    async captureMeetingAudio() {
+      // "Share this tab" with its audio: hears every participant exactly as the user does.
+      // Local playback keeps going (suppressLocalAudioPlayback: false), so nothing goes quiet.
+      const s = await origGDM({
+        video: true,
+        audio: { suppressLocalAudioPlayback: false, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        preferCurrentTab: true,
+        selfBrowserSurface: 'include',
+        systemAudio: 'exclude',
+        surfaceSwitching: 'exclude',
+      } as DisplayMediaStreamOptions);
+      const audio = s.getAudioTracks()[0];
+      // Only the sound is needed; keep the video track alive but idle (stopping it can end the share).
+      for (const v of s.getVideoTracks()) v.enabled = false;
+      if (!audio) {
+        s.getTracks().forEach((t) => t.stop());
+        throw new Error('no tab audio shared');
+      }
+      tabAudio?.stop();
+      tabAudio = audio;
+      audio.addEventListener('ended', () => {
+        if (tabAudio === audio) tabAudio = null;
+        s.getTracks().forEach((t) => t.stop());
+      });
+      console.info('[DeafTalk] hearing the meeting through the shared tab');
+      return audio;
+    },
     prefetch(text: string) {
       if (prefetched.has(text)) return;
       prefetched.set(text, voiceFor(text));
@@ -222,8 +289,10 @@ declare global {
       const fetching = prefetched.get(text) ?? voiceFor(text);
       prefetched.delete(text);
       // One unmute for the chime and the words, so Meet's mic doesn't flicker.
+      const t0 = performance.now();
       await meet.withMicOn(async () => {
         const r = await fetching;
+        console.info(`[DeafTalk audio] ${r.headers?.['x-deaftalk-voice'] ?? 'voice'} ready after ${Math.round(performance.now() - t0)} ms (${text.length} chars)`);
         if (!r.ok || !r.data) throw new Error(errorOf(r));
         if (chimeNext) {
           chimeNext = false;
@@ -260,10 +329,26 @@ declare global {
     });
     // Meeting audio may only appear after the panel is up (or after others join).
     remote.onChange = (track) => {
-      if (controller.snap.turn !== 'off') void controller.setMeetingAudio(track);
+      // A tab capture, when there is one, already carries everyone; it wins.
+      if (!tabAudio && !iconOn && controller.snap.turn !== 'off') void controller.setMeetingAudio(track);
     };
+    // Open Meet's mic once the session is ready (only DeafTalk's voice goes out on it), so the
+    // first spoken line doesn't wait for, or get clipped by, an unmute.
+    let micOpened = false;
+    controller.subscribe((snap) => {
+      if (micOpened || snap.turn !== 'ready' || settings?.includeMic) return;
+      micOpened = true;
+      void meet.setMic(true);
+    });
+    remote.resume();
+    // The toolbar icon may have been clicked before the panel existed.
+    if (iconOn) onIconCapture(true);
     // Unlock audio on user gestures (autoplay policy): until then Meet's mixed mic is silent.
-    const unlock = () => mixer.state !== 'running' && mixer.unlock();
+    const unlock = () => {
+      if (mixer.state !== 'running') mixer.unlock();
+      remote.resume();
+      iconAudio?.resume();
+    };
     window.addEventListener('pointerdown', unlock, { capture: true });
     window.addEventListener('keydown', unlock, { capture: true });
     (window as any).__deaftalkMock = () => mockEngine;

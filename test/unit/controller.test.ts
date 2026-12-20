@@ -323,3 +323,71 @@ describe('Controller sound', () => {
     expect(c.snap.spoken).toEqual([]);
   });
 });
+
+describe('Controller hearing the meeting (tab audio)', () => {
+  function withCapture(capture: () => Promise<MediaStreamTrack>) {
+    let h!: EngineHandlers;
+    const audio: Array<MediaStreamTrack | null> = [];
+    let current: MediaStreamTrack | null = null;
+    const engine: Engine = {
+      async start(o) {
+        audio.push(o.audioTrack ?? null);
+        h.onState('live');
+      },
+      async stop() {},
+      slrStart: () => true,
+      slrStop: () => true,
+      sign: () => true,
+      setAudio: async (t) => void audio.push(t),
+    };
+    const c = new Controller(
+      {
+        createEngine: (handlers) => ((h = handlers), engine),
+        mint: async () => ({ client_secret: 's8k_cs_x', expires_at: 0, ice_servers: [] }),
+        getCamera: async () => null,
+        meetingAudio: () => current,
+        captureMeetingAudio: async () => (current = await capture()),
+        speak: async () => {},
+      },
+      { name: 'James', announce: false, reviewBeforeSpeaking: false, handsFree: true, autoSlg: 'off' },
+    );
+    return { c, audio };
+  }
+  const fakeTrack = () => {
+    const t = new EventTarget() as unknown as MediaStreamTrack;
+    return t;
+  };
+
+  it('Start does not ask for a tab share; the fallback link hands tab audio to the session', async () => {
+    const track = fakeTrack();
+    let asked = 0;
+    const { c, audio } = withCapture(async () => (asked++, track));
+    expect(c.snap.canHearMeeting).toBe(true);
+    await c.connect();
+    expect(asked).toBe(0);
+    expect(c.snap.turn).toBe('ready');
+    await c.hearMeeting();
+    expect(c.snap.hearingMeeting).toBe(true);
+    expect(audio.at(-1)).toBe(track);
+  });
+
+  it('declining keeps the session running and explains how to turn hearing on', async () => {
+    const { c } = withCapture(async () => {
+      throw new Error('NotAllowedError');
+    });
+    await c.connect();
+    await c.hearMeeting();
+    expect(c.snap.turn).toBe('ready');
+    expect(c.snap.hearingMeeting).toBe(false);
+    expect(c.snap.message?.text).toMatch(/Tab sound was not shared/);
+  });
+
+  it('when the user stops sharing, hearing turns off and the session goes back to its own capture', async () => {
+    const track = fakeTrack();
+    const { c } = withCapture(async () => track);
+    await c.connect();
+    await c.hearMeeting();
+    (track as unknown as EventTarget).dispatchEvent(new Event('ended'));
+    expect(c.snap.hearingMeeting).toBe(false);
+  });
+});

@@ -20,6 +20,12 @@ async function load() {
 
 chrome.storage.onChanged.addListener(() => void load());
 
+// The meeting's sound from the toolbar-icon capture (service worker -> here -> the page).
+chrome.runtime.onMessage.addListener((m) => {
+  if (m?.kind === 'tab-audio-pcm') post({ kind: 'tab-audio-pcm', pcm: m.pcm, rate: m.rate });
+  if (m?.kind === 'tab-audio-state') post({ kind: 'tab-audio-state', on: !!m.on, error: m.error });
+});
+
 async function doFetch(req: FetchRequest): Promise<FetchResponse> {
   // The background worker makes the request; binary bodies come back as base64.
   const r = (await chrome.runtime.sendMessage({ kind: 'fetch', req })) as FetchResponse & { dataBase64?: string };

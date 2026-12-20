@@ -1,14 +1,81 @@
 /**
  * Background service worker. It makes DeafTalk's network requests (the content script's
  * page origin would subject them to mixed-content and private-network rules), opens the
- * settings page, and only fetches URLs on the allowlist.
+ * settings page, only fetches URLs on the allowlist, and runs the meeting-audio capture
+ * (toolbar icon -> chrome.tabCapture -> offscreen document -> the Meet tab).
  */
 import { DEFAULT_SETTINGS, fetchAllowed, type ExtSettings, type FetchRequest, type FetchResponse } from './protocol.ts';
 
 chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') void chrome.runtime.openOptionsPage();
 });
-chrome.action.onClicked.addListener(() => void chrome.runtime.openOptionsPage());
+// ---- Hearing the meeting: chrome.tabCapture through an offscreen document ---------------
+// As in the Signvrse meeting capture extension: clicking DeafTalk's toolbar icon (or Alt+Shift+D)
+// on the Meet tab is the user gesture that lets Chrome capture that tab, with no picker.
+const CAPTURE_KEY = 'deaftalk-capture';
+
+async function capturedTab(): Promise<number | null> {
+  const d = await chrome.storage.session.get(CAPTURE_KEY);
+  return (d[CAPTURE_KEY] as number | undefined) ?? null;
+}
+
+let offscreenReady: (() => void) | null = null;
+async function ensureOffscreen() {
+  if (await chrome.offscreen.hasDocument()) return;
+  const ready = new Promise<void>((resolve) => {
+    offscreenReady = resolve;
+    setTimeout(resolve, 3000); // never hang the click on a lost "ready"
+  });
+  await chrome.offscreen.createDocument({
+    url: 'offscreen.html',
+    reasons: [chrome.offscreen.Reason.USER_MEDIA, chrome.offscreen.Reason.AUDIO_PLAYBACK],
+    justification: 'Hear the Google Meet tab for captions and the signing avatar, and keep playing it to the speakers',
+  });
+  await ready;
+}
+
+function tellTab(tabId: number, msg: unknown) {
+  return chrome.tabs.sendMessage(tabId, msg).catch(() => {});
+}
+
+async function startCapture(tabId: number) {
+  try {
+    const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tabId });
+    await ensureOffscreen();
+    const r = (await chrome.runtime.sendMessage({ target: 'offscreen', kind: 'start', streamId })) as { ok: boolean; error?: string };
+    if (!r?.ok) throw new Error(r?.error ?? 'capture failed');
+    await chrome.storage.session.set({ [CAPTURE_KEY]: tabId });
+    void chrome.action.setBadgeText({ tabId, text: 'ON' });
+    void chrome.action.setBadgeBackgroundColor({ tabId, color: '#00703c' });
+    await tellTab(tabId, { kind: 'tab-audio-state', on: true });
+  } catch (e) {
+    await tellTab(tabId, { kind: 'tab-audio-state', on: false, error: e instanceof Error ? e.message : String(e) });
+  }
+}
+
+async function stopCapture(notify = true) {
+  const tabId = await capturedTab();
+  await chrome.storage.session.remove(CAPTURE_KEY);
+  if (await chrome.offscreen.hasDocument()) await chrome.offscreen.closeDocument().catch(() => {});
+  if (tabId !== null) {
+    void chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {});
+    if (notify) await tellTab(tabId, { kind: 'tab-audio-state', on: false });
+  }
+}
+
+chrome.action.onClicked.addListener(async (tab) => {
+  if (!tab.id || !tab.url?.startsWith('https://meet.google.com/')) return void chrome.runtime.openOptionsPage();
+  // A second click on the same tab stops; a click on another Meet tab moves the capture there.
+  const current = await capturedTab();
+  if (current === tab.id) return void stopCapture();
+  if (current !== null) await stopCapture();
+  await startCapture(tab.id);
+});
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  if ((await capturedTab()) === tabId) await stopCapture(false);
+});
+
 
 function toBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
@@ -24,7 +91,7 @@ async function doFetch(req: FetchRequest): Promise<FetchResponse & { dataBase64?
     const body = req.bodyBase64 ? Uint8Array.from(atob(req.bodyBase64), (c) => c.charCodeAt(0)) : req.body;
     const res = await fetch(req.url, { method: req.method, headers: req.headers, body });
     const headers: Record<string, string> = {};
-    for (const h of ['location', 'content-type']) {
+    for (const h of ['location', 'content-type', 'x-deaftalk-voice']) {
       const v = res.headers.get(h);
       if (v) headers[h] = v;
     }
@@ -35,7 +102,14 @@ async function doFetch(req: FetchRequest): Promise<FetchResponse & { dataBase64?
   }
 }
 
-chrome.runtime.onMessage.addListener((m, _sender, reply) => {
+chrome.runtime.onMessage.addListener((m, sender, reply) => {
+  // From the offscreen document (an extension page, not a tab): relay the meeting's sound.
+  if (!sender.tab && sender.url?.endsWith('/offscreen.html')) {
+    if (m?.kind === 'offscreen-ready') offscreenReady?.();
+    if (m?.kind === 'tab-audio-pcm') void capturedTab().then((t) => t !== null && tellTab(t, m));
+    if (m?.kind === 'tab-audio-ended') void stopCapture();
+    return;
+  }
   if (m?.kind === 'open-options') void chrome.runtime.openOptionsPage();
   if (m?.kind === 'fetch') {
     void doFetch(m.req).then(reply);

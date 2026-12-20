@@ -69,7 +69,10 @@ export type ToBridge =
 
 export type ToPage =
   | { tag: typeof TAG; dir: 'to-page'; kind: 'settings'; settings: ExtSettings }
-  | { tag: typeof TAG; dir: 'to-page'; kind: 'fetch-result'; id: number; res: FetchResponse };
+  | { tag: typeof TAG; dir: 'to-page'; kind: 'fetch-result'; id: number; res: FetchResponse }
+  /** The meeting's sound captured by the toolbar icon: 16-bit mono PCM, base64. */
+  | { tag: typeof TAG; dir: 'to-page'; kind: 'tab-audio-pcm'; pcm: string; rate: number }
+  | { tag: typeof TAG; dir: 'to-page'; kind: 'tab-audio-state'; on: boolean; error?: string };
 
 /** URLs the bridge will fetch for the page: our server's two routes and Sign-Speak's call endpoints. */
 export function fetchAllowed(url: string, serverUrl: string): boolean {

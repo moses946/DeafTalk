@@ -1,6 +1,7 @@
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createApp } from './app.ts';
+import { createElevenLabs } from './elevenlabs.ts';
 import { SignSpeakError, createSignSpeak, type SignSpeak } from '../../shared/src/signspeak.ts';
 
 const apiKey = process.env.SIGN_SPEAK_API_KEY;
@@ -17,7 +18,20 @@ const unconfigured: SignSpeak = {
   generate: async () => notConfigured(),
 };
 
+const elevenKey = process.env.ELEVENLABS_API_KEY;
+const elevenlabs = elevenKey
+  ? createElevenLabs({
+      apiKey: elevenKey,
+      model: process.env.ELEVENLABS_MODEL || undefined,
+      voices: { female: process.env.ELEVENLABS_VOICE_FEMALE || undefined, male: process.env.ELEVENLABS_VOICE_MALE || undefined },
+    })
+  : undefined;
+console.log(elevenlabs ? `Voice: ElevenLabs (${elevenlabs.model})` : 'Voice: Sign-Speak tts.1 (set ELEVENLABS_API_KEY for natural voices)');
+// Look the voices up now, so the first spoken line doesn't wait for it.
+elevenlabs?.voices().then((v) => console.log('ElevenLabs voices:', v), (e) => console.warn('ElevenLabs voices not ready:', e.message));
+
 const app = createApp({
+  elevenlabs,
   signspeak: !apiKey
     ? unconfigured
     : createSignSpeak({

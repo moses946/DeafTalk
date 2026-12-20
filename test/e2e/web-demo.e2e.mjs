@@ -44,7 +44,7 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     // Listen: a colleague speaks; captions appear and the avatar signs the real clip.
     await page.getByRole('button', { name: /Priya: “Good morning/ }).click();
     await panel.locator('.dt-captions', { hasText: "Let's start with the sales numbers." }).waitFor({ timeout: 15_000 });
-    await panel.locator('.dt-avatar-says', { hasText: /^Signing: Good morning/ }).waitFor({ timeout: 10_000 });
+    await panel.locator('.dt-avatar-says', { hasText: /^Good morning/ }).waitFor({ timeout: 10_000 });
     const clip = await panel.locator('video.dt-avatar').evaluate((v) => v.currentSrc);
     assert.match(clip, /media\/sign1\.mp4$/);
 

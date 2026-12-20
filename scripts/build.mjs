@@ -10,6 +10,8 @@ await build({ ...common, entryPoints: ['extension/src/main-world.ts'], format: '
 await build({ ...common, entryPoints: ['extension/src/bridge.ts'], format: 'iife', outfile: 'dist/extension/bridge.js' });
 await build({ ...common, entryPoints: ['extension/src/background.ts'], format: 'esm', outfile: 'dist/extension/background.js' });
 await build({ ...common, entryPoints: ['extension/src/options.ts'], format: 'esm', outfile: 'dist/extension/options.js' });
+await build({ ...common, entryPoints: ['extension/src/offscreen.ts'], format: 'esm', outfile: 'dist/extension/offscreen.js' });
+cpSync('extension/static/offscreen.html', 'dist/extension/offscreen.html');
 cpSync('extension/static/manifest.json', 'dist/extension/manifest.json');
 cpSync('extension/static/options.html', 'dist/extension/options.html');
 const theme = readFileSync('shared/src/theme.css', 'utf8');

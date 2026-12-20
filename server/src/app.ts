@@ -6,9 +6,12 @@ import { Hono } from 'hono';
 import { AVATARS, SLR_MODELS, buildSession, type SessionOptions } from '../../shared/src/session-config.ts';
 import { SignSpeakError, type SignSpeak } from '../../shared/src/signspeak.ts';
 import { RateLimiter } from './rate-limit.ts';
+import type { ElevenLabs } from './elevenlabs.ts';
 
 export interface AppOptions {
   signspeak: SignSpeak;
+  /** Natural voices for /api/speak; Sign-Speak tts.1 is used when this is unset or fails. */
+  elevenlabs?: ElevenLabs;
   /** Exact origins allowed to call the API (the web demo's own origin is always same-origin). */
   allowedOrigins?: string[];
   /** Allow any chrome-extension:// origin (unpacked builds get a random id). */
@@ -54,7 +57,7 @@ export function createApp(opts: AppOptions) {
   const clientId = (c: { req: { header: (n: string) => string | undefined } }) =>
     c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ?? 'local';
 
-  app.get('/api/health', (c) => c.json({ ok: true }));
+  app.get('/api/health', (c) => c.json({ ok: true, voice: opts.elevenlabs ? 'elevenlabs' : 'sign-speak' }));
 
   app.post('/api/session', async (c) => {
     if (!sessionLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many sessions, wait a minute.' } }, 429);
@@ -90,9 +93,18 @@ export function createApp(opts: AppOptions) {
     if (!text) return c.json({ error: { code: 'missing_text', message: '`text` is required.' } }, 400);
     if (text.length > MAX_SPEAK_CHARS) return c.json({ error: { code: 'text_too_long', message: `At most ${MAX_SPEAK_CHARS} characters.` } }, 413);
     const voice = body.voice === 'default-male' ? 'default-male' : 'default-female';
+    if (opts.elevenlabs) {
+      try {
+        const mp3 = await opts.elevenlabs.speech(text, voice === 'default-male' ? 'male' : 'female');
+        return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-DeafTalk-Voice': 'elevenlabs' });
+      } catch (e) {
+        // Never leave the signer silent: fall back to Sign-Speak's voice.
+        console.warn('[speak] ElevenLabs failed, using Sign-Speak tts.1:', e instanceof Error ? e.message : e);
+      }
+    }
     try {
       const mp3 = await opts.signspeak.speech(text, voice);
-      return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store' });
+      return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-DeafTalk-Voice': 'sign-speak' });
     } catch (e) {
       return upstream(c, e);
     }

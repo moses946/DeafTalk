@@ -35,6 +35,11 @@ export interface Platform {
   getCamera(): Promise<MediaStreamTrack | null>;
   /** Meeting audio, if it is already available. */
   meetingAudio(): MediaStreamTrack | null;
+  /**
+   * Ask to hear the meeting (in Meet: share this tab's audio). Must be started inside a click.
+   * Resolves with the audio track; rejects if the user declines or shares no audio.
+   */
+  captureMeetingAudio?(): Promise<MediaStreamTrack>;
   /** Speak text to the meeting (into the mic in Meet, out loud in the demo). Resolves when done. */
   speak(text: string): Promise<void>;
   /** Start fetching the voice for text that will be spoken soon (optional; speeds up speak()). */
@@ -90,6 +95,8 @@ export interface Snapshot {
   sampleText: boolean;
   /** Speech is playing into the meeting (runs alongside signing). */
   speaking: boolean;
+  /** The words being spoken into the meeting right now ('' when quiet). */
+  nowSpeaking: string;
   /** Sign activity detection currently sees the user signing. */
   signerActive: boolean;
   /** Hands-free is on and usable (live session, not paused). */
@@ -102,6 +109,10 @@ export interface Snapshot {
   soundBlocked: boolean;
   /** The last lines spoken to the meeting, newest last. */
   spoken: Array<{ id: number; text: string }>;
+  /** DeafTalk is hearing the meeting through a captured tab (for captions and the avatar). */
+  hearingMeeting: boolean;
+  /** This platform can ask to hear the meeting (shows the "Hear the meeting" button). */
+  canHearMeeting: boolean;
 }
 
 /** Sentences IRIS 5 is less sure of than this are held for the signer to check, even with review off. */
@@ -129,12 +140,15 @@ export class Controller {
     clipMode: false,
     sampleText: false,
     speaking: false,
+    nowSpeaking: '',
     signerActive: false,
     handsFree: false,
     paused: false,
     correcting: false,
     soundBlocked: false,
     spoken: [],
+    hearingMeeting: false,
+    canHearMeeting: false,
   };
   private engine: Engine;
   private relay: SpeechToSignRelay;
@@ -166,6 +180,7 @@ export class Controller {
       onAvatar: (stream) => this.set({ avatar: stream }),
       onAvatarClip: (url) => this.set({ avatarClip: url }),
     });
+    this.snap.canHearMeeting = !!p.captureMeetingAudio;
     this.relay = new SpeechToSignRelay({
       sign: (t) => this.engine.sign(t),
       mode: settings.autoSlg,
@@ -197,7 +212,46 @@ export class Controller {
       await this.engine.start({ mint: () => this.p.mint(), videoTrack: camera, audioTrack: this.p.meetingAudio() });
     } catch (e) {
       this.set({ turn: 'error', message: { kind: 'error', text: friendlyError(e) } });
+      return;
     }
+    // Meeting audio may have appeared while the session was starting.
+    await this.engine.setAudio(this.p.meetingAudio());
+  }
+
+  /**
+   * The meeting's sound arrived from outside the panel (in Meet: the toolbar-icon tab capture),
+   * or went away (null). Hands it to the session.
+   */
+  async useMeetingAudio(track: MediaStreamTrack | null) {
+    this.set({ hearingMeeting: !!track, message: track ? null : this.snap.message });
+    if (!['off', 'connecting', 'error'].includes(this.snap.turn)) await this.engine.setAudio(track ?? this.p.meetingAudio());
+  }
+
+  /**
+   * The fallback "share this tab's sound" link: capture the meeting's audio through a tab share.
+   * Normally not needed: the platform hears the meeting by itself (meetingAudio()).
+   */
+  async hearMeeting() {
+    if (!this.p.captureMeetingAudio) return;
+    let track: MediaStreamTrack;
+    try {
+      track = await this.p.captureMeetingAudio();
+    } catch (e) {
+      this.set({
+        hearingMeeting: false,
+        message: {
+          kind: 'info',
+          text: 'Tab sound was not shared. To try again, choose this tab and keep “Also share tab audio” on.',
+        },
+      });
+      return;
+    }
+    this.set({ hearingMeeting: true, message: null });
+    track.addEventListener('ended', () => {
+      this.set({ hearingMeeting: false });
+      if (this.snap.turn !== 'off') void this.engine.setAudio(this.p.meetingAudio());
+    });
+    if (!['off', 'connecting', 'error'].includes(this.snap.turn)) await this.engine.setAudio(track);
   }
 
   async disconnect() {
@@ -299,7 +353,7 @@ export class Controller {
     while (this.queue.length) {
       const item = this.queue.shift()!;
       await this.waitForSound();
-      this.set({ speaking: true });
+      this.set({ speaking: true, nowSpeaking: item.say });
       try {
         await this.p.speak(item.say);
         this.lastSpokenAt = this.now();
@@ -316,7 +370,7 @@ export class Controller {
       item.done();
     }
     this.draining = false;
-    this.set({ speaking: false });
+    this.set({ speaking: false, nowSpeaking: '' });
     this.lowerHandLater();
   }
 

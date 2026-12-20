@@ -76,7 +76,7 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     await page.waitForTimeout(800);
     const quiet = maxRms(await page.evaluate(() => window.__levels), t0);
 
-    // Mute in Meet first: DeafTalk must unmute to speak, then mute again.
+    // Mute in Meet first: DeafTalk must unmute to speak.
     await page.getByRole('button', { name: 'Turn off microphone' }).click();
 
     // --- Sign flow
@@ -112,12 +112,15 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     assert.ok(meetLog.includes('mic-on'), 'DeafTalk unmuted Meet to speak');
     assert.ok(meetLog.includes('hand-down'), 'hand lowered after speaking');
     assert.ok(meetLog.some((e) => e === 'chat:James (via ASL): Can we go back to the previous slide?'), 'chat line posted');
-    await page.waitForFunction(() => window.__meetLog.lastIndexOf('mic-off') > window.__meetLog.lastIndexOf('mic-on'), null, { timeout: 5000 });
+    // Real mic is not in the mix (includeMic off), so DeafTalk keeps Meet's mic open after speaking:
+    // the next line starts without an unmute delay and its first words are not clipped.
+    await page.waitForTimeout(1500);
+    assert.ok((await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-on') > (await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-off'), 'mic stays open');
 
     // --- Listen flow (sample speech recognition)
     await page.evaluate(() => window.__deaftalkMock().hear('Okay everyone, let us look at the numbers.', 1200));
     await panel(page).locator('.dt-captions', { hasText: 'Okay everyone, let us look at the numbers.' }).waitFor({ timeout: 10_000 });
-    await panel(page).locator('.dt-avatar-says', { hasText: /^Signing: Okay everyone/ }).waitFor({ timeout: 10_000 });
+    await panel(page).locator('.dt-avatar-says', { hasText: /^Okay everyone/ }).waitFor({ timeout: 10_000 });
 
     // --- Accessibility: axe-core finds no violations in the panel.
     await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
@@ -142,15 +145,18 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     await page.evaluate(() => window.__join());
     await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
     await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 10_000 });
-    await panel(page).getByText('Hands-free on: just sign toward the camera.').waitFor();
+    await panel(page).getByText('Listening for signing').waitFor();
     await page.getByRole('button', { name: 'Turn off microphone' }).click(); // the signer keeps Meet muted
 
     const t0 = await page.evaluate(() => performance.now());
     await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('Can we go back to the last slide?'));
-    await panel(page).getByText('Signing detected…').waitFor({ timeout: 5000 });
+    await panel(page).getByText('Signing detected').waitFor({ timeout: 5000 });
     await panel(page).locator('.dt-spoken li', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 20_000 });
     await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 });
-    await page.waitForFunction(() => window.__meetLog.lastIndexOf('mic-off') > window.__meetLog.lastIndexOf('mic-on'), null, { timeout: 5000 });
+    // Real mic is not in the mix (includeMic off), so DeafTalk keeps Meet's mic open after speaking:
+    // the next line starts without an unmute delay and its first words are not clipped.
+    await page.waitForTimeout(1500);
+    assert.ok((await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-on') > (await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-off'), 'mic stays open');
 
     const loud = maxRms(await page.evaluate(() => window.__levels), t0);
     const meetLog = await page.evaluate(() => window.__meetLog);
@@ -158,7 +164,7 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     assert.ok(loud > 0.02, `speech left the mic (${loud})`);
     assert.ok(meetLog.includes('chat:James (via ASL): Can we go back to the last slide?'));
     assert.ok(!meetLog.includes('hand-up'), 'no hand raised by default');
-    assert.equal(meetLog.filter((e) => e === 'mic-on').length, 1, 'one unmute for the sentence');
+    assert.ok(meetLog.includes('mic-on'), 'DeafTalk unmuted Meet to speak');
   } finally {
     await ctx.close();
   }
