@@ -252,3 +252,43 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     expect(c.snap.turn).toBe('ready');
   });
 });
+
+describe('Controller sound', () => {
+  const hf = { handsFree: true, reviewBeforeSpeaking: false, announce: false } as const;
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  it('waits for the "turn sound on" click when the browser blocks audio, then speaks', async () => {
+    const { c, spoken, emit } = setup(hf);
+    let state = 'suspended';
+    let unlocked = 0;
+    (c as any).p.audioState = () => state;
+    (c as any).p.unlockAudio = () => {
+      unlocked++;
+      state = 'running';
+    };
+    await c.connect();
+    emit({ type: 'slr.transcript.done', text: 'Hello everyone.', confidence: 0.9 });
+    await tick();
+    expect(c.snap.soundBlocked).toBe(true);
+    expect(spoken).toEqual([]);
+    c.enableSound();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(unlocked).toBe(1);
+    expect(c.snap.soundBlocked).toBe(false);
+    expect(spoken).toEqual(['Hello everyone.']);
+  });
+
+  it('reports a failure instead of "Spoken" when no audio path works', async () => {
+    const { c, emit } = setup(hf);
+    (c as any).p.speak = async () => {
+      throw new Error('no audio');
+    };
+    await c.connect();
+    emit({ type: 'slr.transcript.done', text: 'Hello everyone.', confidence: 0.9 });
+    await tick();
+    await tick();
+    expect(c.snap.message?.kind).toBe('error');
+    expect(c.snap.message?.text).toMatch(/Could not speak/);
+    expect(c.snap.spoken).toEqual([]);
+  });
+});

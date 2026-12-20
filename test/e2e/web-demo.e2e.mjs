@@ -6,6 +6,25 @@ import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
+const PROXY = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
+
+// The browser's real autoplay rules apply here (no --autoplay-policy override): audio must be
+// unlocked by the page's own click handling, as in a visitor's Chrome.
+async function openDemo(browser) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
+  const logs = [];
+  page.on('console', (m) => m.text().startsWith('[DeafTalk audio]') && logs.push(m.text()));
+  await page.goto(SERVER + '/');
+  return { page, logs, panel: page.locator('deaftalk-panel') };
+}
+
+async function signSample(page, panel) {
+  await panel.getByRole('button', { name: 'Start DeafTalk' }).click();
+  await panel.locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 15_000 });
+  await panel.getByRole('button', { name: '🤟 Sign' }).click();
+  await page.waitForTimeout(2000);
+  await panel.getByRole('button', { name: /Done signing/ }).click();
+}
 
 test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
   const browser = await chromium.launch({
@@ -66,6 +85,55 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     });
     assert.deepEqual(violations, []);
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});
+
+
+test('web demo audio: Test sound, and speech when /api/speak is down (pre-rendered Sign-Speak clip)', { timeout: 120_000 }, async () => {
+  const browser = await chromium.launch({ proxy: PROXY });
+  try {
+    const { page, logs, panel } = await openDemo(browser);
+    // Test sound plays straight from the click.
+    await page.getByRole('button', { name: '🔊 Test sound' }).click();
+    await page.locator('#test-sound-status', { hasText: 'Did you hear' }).waitFor({ timeout: 15_000 });
+    assert.ok((await page.evaluate(() => window.__demo.peak())) > 0.02, 'test sound is audible');
+
+    // Text-to-speech down: the sample sentence still plays, from the pre-rendered clip.
+    await page.route('**/api/speak', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"message":"down"}}' }));
+    await page.evaluate(() => window.__demo.resetPeak());
+    await signSample(page, panel);
+    await panel.locator('.dt-spoken li').first().waitFor({ timeout: 90_000 }).catch(async () => {
+      if (await panel.getByRole('textbox').isVisible()) await panel.getByRole('textbox').press('Enter');
+      await panel.locator('.dt-spoken li').first().waitFor({ timeout: 30_000 });
+    });
+    const played = await page.evaluate(() => window.__demo.played);
+    console.log({ played, logs });
+    assert.ok(played.some((p) => p.startsWith('prerendered: ')), 'pre-rendered clip used');
+    assert.ok(!played.some((p) => p.startsWith('browser-voice')), 'no silent browser-voice fallback');
+    assert.ok((await page.evaluate(() => window.__demo.peak())) > 0.02, 'audible');
+    assert.ok(logs.some((l) => l.includes('path=prerendered')));
+  } finally {
+    await browser.close();
+  }
+});
+
+test('web demo audio: when the browser blocks sound, a "turn it on" button appears and plays the line', { timeout: 120_000 }, async () => {
+  const browser = await chromium.launch({ proxy: PROXY });
+  try {
+    const { page, panel } = await openDemo(browser);
+    await signSample(page, panel);
+    // Simulate a browser that suspends audio again before the sentence comes back.
+    await page.evaluate(() => window.__demo.mixer.ctx.suspend());
+    const button = panel.getByRole('button', { name: /Sound is blocked/ });
+    await button.waitFor({ timeout: 90_000 });
+    await page.evaluate(() => window.__demo.resetPeak());
+    await button.click();
+    await panel.locator('.dt-spoken li').first().waitFor({ timeout: 30_000 });
+    await page.waitForFunction(() => !window.__demo.controller.snap.speaking, null, { timeout: 20_000 });
+    assert.ok((await page.evaluate(() => window.__demo.peak())) > 0.02, 'audible after the click');
+    assert.equal(await page.evaluate(() => window.__demo.mixer.state), 'running');
   } finally {
     await browser.close();
   }

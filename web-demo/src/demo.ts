@@ -19,6 +19,7 @@ const SAMPLE_SIGNED = 'Can we go back to the last slide?';
 /** Sign-Speak TTS rendered ahead of time, so sample mode is audible even without a server key. */
 const PRERENDERED: Record<string, string> = {
   [norm('James has something to say.')]: 'media/say-attention.mp3',
+  [norm(SAMPLE_SIGNED)]: 'media/say-plain.mp3',
   [norm(`James, via ASL: ${SAMPLE_SIGNED}`)]: 'media/say-line.mp3',
 };
 const CLIPS: Record<string, string> = Object.fromEntries(LINES.map((l) => [norm(l.text), l.clip]));
@@ -119,27 +120,55 @@ const platform: Platform = {
   meetingAudio: () => (mode === 'live' ? meetDest.stream.getAudioTracks()[0] : null),
   async speak(text) {
     addHeard(text);
+    // 1. Sign-Speak text to speech, retried once (the free server may be waking up).
     let audio: ArrayBuffer | null = null;
-    try {
-      audio = await (await api('/api/speak', { text, voice: 'default-male' })).arrayBuffer();
-    } catch {
-      // Sign-Speak speech unavailable (no key, quota): use a pre-rendered Sign-Speak clip if we have one.
+    let path = 'sign-speak';
+    for (let attempt = 0; attempt < 2 && !audio; attempt++) {
+      try {
+        audio = await (await api('/api/speak', { text, voice: 'default-male' })).arrayBuffer();
+      } catch (e) {
+        console.warn('[DeafTalk audio] /api/speak failed:', e instanceof Error ? e.message : e);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
+    // 2. A pre-rendered Sign-Speak clip for the sample sentences.
+    if (!audio) {
       const pre = PRERENDERED[norm(text)];
-      if (pre) audio = await (await fetch(pre)).arrayBuffer();
+      if (pre) {
+        path = 'prerendered';
+        audio = await (await fetch(pre)).arrayBuffer().catch(() => null);
+      }
     }
     if (audio) {
-      played.push(text);
+      played.push(path === 'sign-speak' ? text : `${path}: ${text}`);
+      console.info(`[DeafTalk audio] path=${path} context=${mixer.state} text="${text}"`);
       await mixer.play(audio);
-    } else {
-      played.push(`browser-voice: ${text}`);
-      await browserVoice(text);
+      return;
     }
+    // 3. Last resort: the browser's own voice (works only if primed by an earlier click).
+    played.push(`browser-voice: ${text}`);
+    console.warn(`[DeafTalk audio] path=browser-voice text="${text}"`);
+    await browserVoice(text);
   },
+  audioState: () => mixer.state,
+  unlockAudio: () => unlockAll(),
   chime: () => mixer.chime(),
   raiseHand: (up) => {
     $('you-label').textContent = `${nameInput.value || 'You'} (you)${up ? ' ✋' : ''}`;
   },
 };
+
+let voicePrimed = false;
+/** Call inside a click: unlocks Web Audio and primes the browser voice for later use. */
+function unlockAll() {
+  mixer.unlock();
+  if (!voicePrimed && 'speechSynthesis' in window) {
+    voicePrimed = true;
+    const u = new SpeechSynthesisUtterance(' ');
+    u.volume = 0;
+    speechSynthesis.speak(u);
+  }
+}
 
 function browserVoice(text: string): Promise<void> {
   return new Promise((resolve) => {
@@ -176,7 +205,7 @@ function build() {
     youVideo.removeAttribute('src');
     $('you-label').textContent = `${nameInput.value || 'You'} (you)`;
   }
-  (window as any).__demo = { controller, clip: () => clip, played, peak: () => peak, resetPeak: () => (peak = 0) };
+  (window as any).__demo = { controller, clip: () => clip, played, peak: () => peak, resetPeak: () => (peak = 0), mixer };
 }
 
 // Colleague buttons
@@ -187,7 +216,7 @@ for (const line of LINES) {
   b.type = 'button';
   b.textContent = `▶ ${line.who}: “${line.text}”`;
   b.addEventListener('click', async () => {
-    await meetCtx.resume().catch(() => {});
+    unlockAll();
     const a = new Audio(line.audio);
     const src = meetCtx.createMediaElementSource(a);
     src.connect(meetCtx.destination);
@@ -213,6 +242,21 @@ for (const r of document.querySelectorAll<HTMLInputElement>('input[name=mode]'))
 nameInput.addEventListener('input', () => {
   if (controller) controller.settings.name = nameInput.value;
 });
-window.addEventListener('pointerdown', () => void meetCtx.resume().catch(() => {}), { capture: true });
+// Any click or key press on the page (Start, Sign, Done...) unlocks audio for later playback.
+window.addEventListener('pointerdown', unlockAll, { capture: true });
+window.addEventListener('keydown', unlockAll, { capture: true });
+
+// "Test sound": checks speakers and the tab's mute state in one click.
+$('test-sound').addEventListener('click', async () => {
+  unlockAll();
+  const status = $('test-sound-status');
+  status.textContent = 'Playing a Sign-Speak voice sample…';
+  try {
+    await mixer.play(await (await fetch('media/say-plain.mp3')).arrayBuffer());
+    status.textContent = 'Did you hear “Can we go back to the last slide?” If not, check that this tab and your speakers are not muted.';
+  } catch (e) {
+    status.textContent = `Could not play sound: ${e instanceof Error ? e.message : e}`;
+  }
+});
 
 build();

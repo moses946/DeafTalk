@@ -164,6 +164,8 @@
   border: 2px solid var(--dt-border); border-radius: var(--dt-radius); padding: 6px 10px; font-weight: 700;
 }
 .dt-handsfree[data-active='true'] { border-color: var(--dt-primary); border-width: 3px; }
+.dt-btn-alert { background: var(--dt-alert-bg); color: var(--dt-alert-text); border-color: #0b0c0c; width: 100%; }
+.dt-btn-alert:hover { background: #ffe94d; color: #0b0c0c; }
 .dt-speaking { margin: 0; font-weight: 700; color: var(--dt-success); }
 .dt-btn-small { min-height: 44px; padding: 4px 12px; font-size: 15px; box-shadow: none; }
 .dt-spoken-title { font-size: 15px; margin: 0 0 4px; }

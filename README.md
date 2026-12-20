@@ -382,6 +382,8 @@ docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
 | Symptom | Fix |
 |---|---|
 | No DeafTalk panel in Meet | Make sure you have joined the call (not the lobby). Check that the extension is on in `chrome://extensions`, and that *DeafTalk is on in Google Meet* is ticked in settings. Reload the Meet tab after installing. |
+| No sound in the web demo | Press **🔊 Test sound** first. If the panel shows **“Sound is blocked by the browser”**, click it. Check that the tab isn't muted (right-click the tab). The browser console shows `[DeafTalk audio] path=…` for each line: `sign-speak` (normal), `prerendered` (the server's text-to-speech was down) or `browser-voice` (last resort). |
+| I don't hear my own voice in Meet | By design: your DeafTalk voice goes into your Meet microphone, so the *other* participants hear it. To hear it yourself while testing alone, turn on *Also play my DeafTalk voice on this computer* in settings (use headphones). |
 | Colleagues don't hear DeafTalk | Turn the extension on *before* joining (it must hook the mic at join time); otherwise rejoin. Check the panel's message for a server or quota error. |
 | "…clip mode…" message | Your network blocks the live WebRTC session. DeafTalk still works, just slower, and without live captions. |
 | "Waiting (#n)" | All live sessions on the account are busy; you're in Sign-Speak's waiting room. |

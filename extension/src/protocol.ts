@@ -14,6 +14,8 @@ export interface ExtSettings {
   reviewBeforeSpeaking: boolean;
   handsFree: boolean;
   includeMic: boolean;
+  /** Also play DeafTalk's voice on this computer (for testing alone; use headphones). */
+  monitorOwnVoice: boolean;
   captionSize: number;
   model: 'iris.5.glance' | 'iris.5.view' | 'iris.5.gaze';
   avatar: string;
@@ -30,6 +32,7 @@ export const DEFAULT_SETTINGS: ExtSettings = {
   reviewBeforeSpeaking: false,
   handsFree: true,
   includeMic: false,
+  monitorOwnVoice: false,
   captionSize: 24,
   model: 'iris.5.glance',
   avatar: 'v2-subject-2',

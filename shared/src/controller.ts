@@ -36,6 +36,10 @@ export interface Platform {
   meetingAudio(): MediaStreamTrack | null;
   /** Speak text to the meeting (into the mic in Meet, out loud in the demo). Resolves when done. */
   speak(text: string): Promise<void>;
+  /** Whether this page may play audio right now ('suspended' = blocked until a click). */
+  audioState?(): string;
+  /** Unlock audio; must be called from a click or key press. */
+  unlockAudio?(): void;
   /** A short sound before the announcement, so hearing people notice. */
   chime?(): Promise<void>;
   raiseHand?(up: boolean): void | Promise<void>;
@@ -89,6 +93,8 @@ export interface Snapshot {
   paused: boolean;
   /** The review box is open to correct a line that was already spoken. */
   correcting: boolean;
+  /** Speech is waiting because the browser blocked audio until the user clicks. */
+  soundBlocked: boolean;
   /** The last lines spoken to the meeting, newest last. */
   spoken: Array<{ id: number; text: string }>;
 }
@@ -122,6 +128,7 @@ export class Controller {
     handsFree: false,
     paused: false,
     correcting: false,
+    soundBlocked: false,
     spoken: [],
   };
   private engine: Engine;
@@ -137,6 +144,7 @@ export class Controller {
   private spokenId = 0;
   /** The next line opens a turn that was just announced: give it the name prefix. */
   private prefixNext = false;
+  private soundWaiters: Array<() => void> = [];
   private now: () => number;
 
   constructor(
@@ -264,6 +272,7 @@ export class Controller {
     this.draining = true;
     while (this.queue.length) {
       const item = this.queue.shift()!;
+      await this.waitForSound();
       this.set({ speaking: true });
       try {
         await this.p.speak(item.say);
@@ -293,6 +302,23 @@ export class Controller {
     // Push-to-sign ends the turn now; hands-free keeps the floor a little while for the next sentence.
     if (this.handsFreeActive) this.handTimer = setTimeout(lower, TURN_GAP_MS);
     else lower();
+  }
+
+  /** If the browser is blocking audio, wait for the user's click on "turn sound on". */
+  private waitForSound(): Promise<void> {
+    const state = this.p.audioState?.();
+    if (!state || state === 'running') return Promise.resolve();
+    this.set({ soundBlocked: true });
+    return new Promise((resolve) => this.soundWaiters.push(resolve));
+  }
+
+  /** The "turn sound on" button (a user gesture): unlock audio and play what is waiting. */
+  enableSound() {
+    this.p.unlockAudio?.();
+    this.set({ soundBlocked: false });
+    const waiters = this.soundWaiters.splice(0);
+    // Give the context a moment to switch to 'running'.
+    setTimeout(() => waiters.forEach((w) => w()), 50);
   }
 
   /** Send the text in the review box to the meeting as speech. */

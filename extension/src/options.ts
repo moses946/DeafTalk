@@ -56,6 +56,7 @@ form.addEventListener('submit', async (e) => {
     reviewBeforeSpeaking: (field('reviewBeforeSpeaking') as HTMLInputElement).checked,
     handsFree: (field('handsFree') as HTMLInputElement).checked,
     includeMic: (field('includeMic') as HTMLInputElement).checked,
+    monitorOwnVoice: (field('monitorOwnVoice') as HTMLInputElement).checked,
     sampleMode: (field('sampleMode') as HTMLInputElement).checked,
     enabled: (field('enabled') as HTMLInputElement).checked,
   };

@@ -35,6 +35,27 @@ export class MicMixer {
     this.speechGain.connect(this.meter);
   }
 
+  /**
+   * Call synchronously inside a click/keypress: browsers only let audio start from a user
+   * gesture. Resumes the context and plays one silent sample, which unlocks it for good.
+   */
+  unlock(): void {
+    void this.ctx.resume().catch(() => {});
+    try {
+      const b = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      const src = this.ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(this.ctx.destination);
+      src.start();
+    } catch {
+      /* ignore */
+    }
+  }
+
+  get state(): AudioContextState {
+    return this.ctx.state;
+  }
+
   /** Current RMS level of DeafTalk's own speech (0..1), for tests and a speaking indicator. */
   speechLevel(): number {
     this.meter.getFloatTimeDomainData(this.meterBuf);

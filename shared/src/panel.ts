@@ -72,6 +72,7 @@ export class Panel {
       if (k.key === 'Escape') c.cancel();
     });
     $.pause.addEventListener('click', () => void c.togglePause());
+    $.soundOn.addEventListener('click', () => c.enableSound());
     $.spokenList.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
       if (b) c.correct(Number(b.dataset.id));
@@ -184,6 +185,8 @@ export class Panel {
         .join('');
     }
     $.speakingNow.hidden = !s.speaking;
+    $.soundOn.hidden = !s.soundBlocked;
+    if (s.soundBlocked && !prev?.soundBlocked) $.srStatus.textContent = 'Sound is blocked by the browser. Press the turn sound on button.';
 
     $.alert.hidden = !s.announcing;
     $.signingBox.hidden = s.turn !== 'signing';
@@ -282,6 +285,7 @@ const TEMPLATE = /* html */ `
         <button class="dt-btn dt-btn-small" data-el="pause" type="button" aria-pressed="false">Pause</button>
       </div>
       <p class="dt-speaking" data-el="speakingNow" hidden>🔊 Speaking to the meeting…</p>
+      <button class="dt-btn dt-btn-alert" data-el="soundOn" type="button" hidden>🔇 Sound is blocked by the browser: click to turn it on</button>
       <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
       <div class="dt-review" data-el="reviewBox" hidden>
         <label for="dt-review-text" data-el="reviewLabel">Check before it is spoken</label>

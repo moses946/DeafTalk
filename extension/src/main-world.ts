@@ -107,6 +107,7 @@ declare global {
   function applySettings() {
     if (!settings) return;
     mixer.setMicEnabled(settings.includeMic);
+    mixer.setMonitor(!!settings.monitorOwnVoice);
     if (state.controller) Object.assign(state.controller.settings, toControllerSettings(settings));
   }
 
@@ -203,6 +204,8 @@ declare global {
       });
     },
     // The chime plays right before the next spoken line (the announcement).
+    audioState: () => mixer.state,
+    unlockAudio: () => mixer.unlock(),
     chime: async () => {
       chimeNext = true;
     },
@@ -228,10 +231,10 @@ declare global {
     remote.onChange = (track) => {
       if (controller.snap.turn !== 'off') void controller.setMeetingAudio(track);
     };
-    // Resume audio on the first user gesture (autoplay policy).
-    const resume = () => mixer.ctx.resume().catch(() => {});
-    window.addEventListener('pointerdown', resume, { once: true, capture: true });
-    window.addEventListener('keydown', resume, { once: true, capture: true });
+    // Unlock audio on user gestures (autoplay policy): until then Meet's mixed mic is silent.
+    const unlock = () => mixer.state !== 'running' && mixer.unlock();
+    window.addEventListener('pointerdown', unlock, { capture: true });
+    window.addEventListener('keydown', unlock, { capture: true });
     (window as any).__deaftalkMock = () => mockEngine;
   }
 
