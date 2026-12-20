@@ -3,86 +3,252 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>DeafTalk: a two-way ASL voice in Google Meet</title>
-  <meta name="description" content="DeafTalk lets Deaf people sign in Google Meet and be heard, and see the meeting signed by an avatar. Built on Sign-Speak IRIS 5.">
+  <title>DeafTalk: sign in Google Meet and be heard</title>
+  <meta name="description" content="DeafTalk is a free Chrome extension for Google Meet. Sign to your camera and your words are spoken in the call. Everything said in the meeting is signed back to you by an avatar. Built on Sign-Speak IRIS 5.">
   <link rel="icon" href="icon.png">
-  <link rel="stylesheet" href="theme.css">
-  <link rel="stylesheet" href="demo.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="site.css">
 </head>
-<body class="dt-root">
-  <a class="skip" href="#try">Skip to the demo</a>
-  <header class="hero">
-    <div class="wrap">
-      <p class="eyebrow">IRIS 5 Hackathon · Built on Sign-Speak</p>
-      <h1>🤟 DeafTalk</h1>
-      <p class="lead">A two-way ASL voice in Google Meet. Sign to your camera and the meeting hears you. Everything said in the meeting is captioned and signed by an avatar.</p>
-      <ul class="points">
-        <li><strong>Hands-free.</strong> Just sign toward your camera. Sign-Speak's Sign Activity Detection notices when you start and stop, so there's nothing to press.</li>
-        <li><strong>Be heard.</strong> IRIS 5 reads your signing in about 2 seconds, and it is spoken into the call through your own Meet microphone, so Meet shows it's you speaking. Anything said can be corrected with one click.</li>
-        <li><strong>Follow along.</strong> Colleagues' speech becomes live captions and a signing avatar, right beside the call.</li>
-      </ul>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="DeafTalk home"><img src="icon.png" alt="" width="28" height="28"> DeafTalk</a>
+      <nav aria-label="Main">
+        <a href="#how">How it works</a>
+        <a href="/try.html">Try it</a>
+        <a href="#install">Install</a>
+      </nav>
     </div>
   </header>
 
-  <main id="try" class="wrap">
-    <h2>Try it here</h2>
-    <p>This page works like a Google Meet call with two colleagues. The DeafTalk panel on the right is the same one the Chrome extension adds to Meet.</p>
+  <main id="main">
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <h1 class="captions">
+            <span>Sign to your camera.</span>
+            <span>The meeting hears you.</span>
+          </h1>
+          <p class="lead">DeafTalk is a free Chrome extension for Google Meet. Sign-Speak's IRIS 5 reads your ASL and speaks it into the call in a natural voice. Everything your colleagues say is signed back to you by an avatar.</p>
+          <div class="actions">
+            <a class="btn btn-primary" href="#install">Install DeafTalk</a>
+            <a class="btn" href="/try.html">Try it in your browser</a>
+          </div>
+          <p class="fine">Free. Works in Chrome or Edge on a computer. Your colleagues don't install anything.</p>
+        </div>
 
-    <fieldset class="mode">
-      <legend>Choose how to try it</legend>
-      <div class="check"><input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample"><strong>Sample mode</strong>: no camera needed. A recorded sample signer stands in for your camera, and <strong>IRIS 5 really reads the clip</strong> (it takes about 20 seconds). The colleagues' lines are fixed; the avatar clips and the voice are real Sign-Speak output. Turn your sound on.</label></div>
-      <div class="check"><input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live"><strong>Live mode</strong>: sign to your own camera. IRIS 5 reads it live (about 2 seconds) and the avatar signs the colleagues' words live. If your network blocks live video, DeafTalk switches to clip mode. Uses your camera; nothing is stored.</label></div>
-      <div class="row">
-        <label for="name">Your name</label>
-        <input id="name" value="James" maxlength="40" autocomplete="given-name">
+        <figure class="call" aria-label="A Google Meet call with DeafTalk open">
+          <div class="call-tiles">
+            <div class="tile tile-you">
+              <video src="media/signer-sample.mp4" autoplay muted loop playsinline aria-hidden="true"></video>
+              <span class="tile-name">You</span>
+              <span class="said">“Can we go back to the last slide?”</span>
+            </div>
+            <div class="tile"><span class="face" style="--c:#56b4e9">P</span><span class="tile-name">Priya</span></div>
+            <div class="tile"><span class="face" style="--c:#e69f00">M</span><span class="tile-name">Marcus</span></div>
+          </div>
+          <div class="mini-panel" aria-hidden="true">
+            <div class="mini-head"><strong>DeafTalk</strong><span class="pill">Ready</span></div>
+            <div class="mini-stage">
+              <video src="media/sign1.mp4" autoplay muted loop playsinline></video>
+              <p class="mini-caption">Good morning everyone. Let's start with the sales numbers.</p>
+            </div>
+          </div>
+          <figcaption class="visually-hidden">You sign “Can we go back to the last slide?” and the meeting hears it. Priya says “Good morning everyone, let's start with the sales numbers”, and the DeafTalk avatar signs it.</figcaption>
+        </figure>
       </div>
-      <div class="row">
-        <button class="dt-btn" type="button" id="test-sound">🔊 Test sound</button>
-        <span id="test-sound-status" role="status"></span>
+    </section>
+
+    <section id="how" class="band">
+      <div class="wrap">
+        <h2>Two directions, one panel</h2>
+        <p class="section-lead">Most meetings never get an interpreter. DeafTalk works in any Google Meet call, with nothing to book.</p>
+        <div class="two">
+          <article>
+            <h3>You sign, they hear you</h3>
+            <p>Sign toward your camera. DeafTalk notices when you start and stop, so there's nothing to press. IRIS 5 turns your signing into English, and DeafTalk speaks it through your own Meet microphone, so Meet shows it's you talking. Long sentences start playing before you finish.</p>
+            <p>Your words also appear in the meeting chat with your name. If IRIS 5 gets something wrong, click <strong>Correct</strong> and fix it.</p>
+          </article>
+          <article>
+            <h3>They speak, you see it signed</h3>
+            <p>Everything said in the meeting is signed by a Sign-Speak avatar in the DeafTalk panel, with the sentence written underneath. You can move the panel anywhere and make the text bigger in settings.</p>
+            <p>DeafTalk hears the meeting once you click its icon in Chrome's toolbar. It plays the meeting to your speakers as usual.</p>
+          </article>
+        </div>
+        <p class="note">DeafTalk is not a replacement for a qualified sign language interpreter. It is a voice for the meetings that never get one.</p>
       </div>
-      <p class="hint" id="live-note" hidden>Live mode sends your camera video to Sign-Speak only while the panel is on, and stops when you leave this page. Your browser will ask for the camera.</p>
-    </fieldset>
+    </section>
 
-    <div class="stage">
-      <section class="meeting" aria-labelledby="meeting-h">
-        <h3 id="meeting-h">The meeting</h3>
-        <div class="tiles">
-          <figure class="tile">
-            <div class="face" style="--c: var(--dt-speaker-5)" aria-hidden="true">P</div>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-5)"></span>Priya</figcaption>
-          </figure>
-          <figure class="tile">
-            <div class="face" style="--c: var(--dt-speaker-6)" aria-hidden="true">M</div>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-6)"></span>Marcus</figcaption>
-          </figure>
-          <figure class="tile you">
-            <video id="you" muted playsinline loop aria-label="Your camera"></video>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-3)"></span><span id="you-label">James (you)</span></figcaption>
-          </figure>
-        </div>
-        <div class="say">
-          <p class="hint">Make a colleague speak:</p>
-          <div class="dt-actions" id="lines"></div>
-        </div>
-        <div class="heard">
-          <h4>What the meeting hears from you</h4>
-          <ol id="heard" aria-live="polite"><li class="empty">Nothing yet. Press <strong>🤟 Sign</strong> in the DeafTalk panel.</li></ol>
-        </div>
-      </section>
-      <aside class="panel-slot" id="panel-slot" aria-label="DeafTalk panel"></aside>
-    </div>
+    <section id="try" class="wrap try">
+      <h2>Try it without installing anything</h2>
+      <div class="try-grid">
+        <p>The demo page works like a Meet call with two colleagues, and shows the same panel the extension adds to Meet. Use <strong>Sample mode</strong> if you have no camera: a recorded signer stands in for you, and IRIS 5 really reads the clip. Use <strong>Live mode</strong> to sign to your own camera.</p>
+        <a class="btn btn-primary" href="/try.html">Open the demo</a>
+      </div>
+    </section>
 
-    <section class="how" aria-labelledby="how-h">
-      <h2 id="how-h">How it works</h2>
-      <ol>
-        <li>One <strong>Sign-Speak realtime session</strong> (WebRTC) carries your camera for <strong>IRIS 5</strong> sign recognition, the meeting's audio for speech recognition, and the <strong>live avatar</strong> back.</li>
-        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. When you stop, IRIS 5's sentence is spoken with Sign-Speak text to speech <em>into your Meet microphone</em>. Sentences IRIS 5 is unsure of wait for you to check them.</li>
-        <li>Each sentence a colleague finishes is sent to the avatar, which signs it in the panel.</li>
-        <li>The Sign-Speak key stays on the DeafTalk server, which only hands out one-session secrets.</li>
-      </ol>
-      <p><a href="https://github.com/moses946/deaftalk">Source code and the Chrome extension</a> · DeafTalk is not a replacement for a qualified sign language interpreter.</p>
+    <section id="install" class="band install">
+      <div class="wrap">
+        <h2>Install DeafTalk in Chrome</h2>
+        <p class="section-lead">It takes about two minutes. You need Chrome or Microsoft Edge on a Windows, Mac or Linux computer.</p>
+        <p class="browser-warning" id="browser-warning" hidden>This browser can't run DeafTalk. Open this page in Chrome or Microsoft Edge on a computer.</p>
+
+        <ol class="steps">
+          <li class="step">
+            <div class="step-text">
+              <h3>Download DeafTalk</h3>
+              <p>Click the button. Your browser saves a file called <code>deaftalk-extension.zip</code>, usually in your Downloads folder.</p>
+              <a class="btn btn-primary" href="deaftalk-extension.zip" download>Download DeafTalk (.zip)</a>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url">deaftalk-hbc0.onrender.com</span><span class="dl-icon ring">⭳</span></div>
+                <div class="win-body dl">
+                  <div class="dl-pop"><span class="file-icon">ZIP</span><span><strong>deaftalk-extension.zip</strong><br>Download complete</span></div>
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Unzip the file</h3>
+              <p>Open your Downloads folder.</p>
+              <ul>
+                <li><strong>Windows:</strong> right-click the file, choose <strong>Extract All</strong>, then <strong>Extract</strong>.</li>
+                <li><strong>Mac:</strong> double-click the file.</li>
+              </ul>
+              <p>You now have a folder called <code>deaftalk-extension</code>. Keep it: Chrome uses it from there.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url plain">Downloads</span></div>
+                <div class="win-body files">
+                  <div class="file"><span class="file-icon">ZIP</span>deaftalk-extension.zip</div>
+                  <span class="arrow"></span>
+                  <div class="file ring"><span class="folder-icon"></span>deaftalk-extension</div>
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Open Chrome's extensions page</h3>
+              <p>Copy this address, paste it into Chrome's address bar and press Enter. Websites aren't allowed to open it for you.</p>
+              <p class="copy-row"><code id="ext-url">chrome://extensions</code> <button class="btn btn-small" type="button" data-copy="ext-url">Copy</button> <span class="copied" role="status"></span></p>
+              <p class="fine">In Edge, the address is <code>edge://extensions</code>.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url typed ring">chrome://extensions</span></div>
+                <div class="win-body blank"><p>Extensions</p></div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Turn on Developer mode</h3>
+              <p>At the top right of the extensions page, switch on <strong>Developer mode</strong>. A new row of buttons appears.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url">chrome://extensions</span></div>
+                <div class="win-body ext">
+                  <div class="ext-head"><span class="ext-title">Extensions</span><span class="dev ring">Developer mode <span class="toggle on"></span></span></div>
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Click Load unpacked and choose the folder</h3>
+              <p>Click <strong>Load unpacked</strong>, select the <code>deaftalk-extension</code> folder from step 2, and click <strong>Select</strong>. DeafTalk appears in the list and opens its settings.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url">chrome://extensions</span></div>
+                <div class="win-body ext">
+                  <div class="ext-head"><span class="ext-title">Extensions</span><span class="dev">Developer mode <span class="toggle on"></span></span></div>
+                  <div class="ext-buttons"><span class="ext-btn ring">Load unpacked</span><span class="ext-btn">Pack extension</span><span class="ext-btn">Update</span></div>
+                  <div class="ext-card"><img src="icon.png" alt="" width="32" height="32"><span><strong>DeafTalk for Google Meet</strong><br>0.1.0</span><span class="toggle on"></span></div>
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Enter your name and pin the icon</h3>
+              <p>In the DeafTalk settings tab, type your name (it goes next to your words in the meeting chat) and click <strong>Save</strong>.</p>
+              <p>Then click the puzzle piece at the top right of Chrome and the pin next to <strong>DeafTalk</strong>, so its icon stays in the toolbar.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url">meet.google.com</span><span class="puzzle ring"><svg viewBox="0 0 24 24" width="20" height="20"><path fill="#5f6368" d="M20.5 11H19V7a2 2 0 0 0-2-2h-4V3.5a2.5 2.5 0 0 0-5 0V5H4a2 2 0 0 0-2 2v3.8h1.5a2.7 2.7 0 0 1 0 5.4H2V20a2 2 0 0 0 2 2h3.8v-1.5a2.7 2.7 0 0 1 5.4 0V22H17a2 2 0 0 0 2-2v-4h1.5a2.5 2.5 0 0 0 0-5z"/></svg></span></div>
+                <div class="win-body pin">
+                  <div class="pin-menu">
+                    <p class="pin-title">Extensions</p>
+                    <div class="pin-row"><img src="icon.png" alt="" width="20" height="20"> DeafTalk for Google Meet <span class="pin-icon ring"></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </li>
+
+          <li class="step">
+            <div class="step-text">
+              <h3>Join a Meet call and click the DeafTalk icon</h3>
+              <p>Join any Google Meet call, then click the DeafTalk icon once, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. The icon shows <strong>ON</strong> and the panel opens at the bottom right.</p>
+              <p>Now sign to your camera, and the meeting hears you. When a colleague talks, the avatar signs it. Click the icon again to stop.</p>
+            </div>
+            <div class="shot" aria-hidden="true">
+              <div class="win">
+                <div class="win-bar"><span class="dots"></span><span class="url">meet.google.com/abc-defg-hij</span><span class="tb-icon ring"><img src="icon.png" alt="" width="18" height="18"><span class="badge">ON</span></span></div>
+                <div class="win-body meet">
+                  <div class="meet-tiles"><span></span><span></span><span></span></div>
+                  <div class="meet-panel"><span class="mp-avatar"></span><span class="mp-caption">Let's start with the sales numbers.</span></div>
+                </div>
+              </div>
+            </div>
+          </li>
+        </ol>
+
+        <details class="help">
+          <summary>Something not working?</summary>
+          <ul>
+            <li><strong>No panel in Meet:</strong> join the call first (not the waiting screen), then click the DeafTalk icon. If you installed DeafTalk with Meet already open, reload the Meet tab.</li>
+            <li><strong>No signing from the avatar:</strong> make sure the DeafTalk icon shows ON. The avatar only signs what other people say, not your own voice.</li>
+            <li><strong>Testing on your own?</strong> Join the same call from a second Chrome profile or a phone, and talk from there. To hear your own DeafTalk voice, turn on “Also play my DeafTalk voice on this computer” in settings and use headphones.</li>
+            <li><strong>“Load unpacked” is missing:</strong> Developer mode is still off. Switch it on at the top right.</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+
+    <section class="wrap facts">
+      <h2>Good to know</h2>
+      <dl>
+        <div><dt>Privacy</dt><dd>While DeafTalk is on, your camera and the meeting's sound go to Sign-Speak to read your signing and sign the meeting, and your words go to a voice service (ElevenLabs, or Sign-Speak) to be spoken. DeafTalk keeps no recordings, and turns itself off after 10 minutes with no signing or speech.</dd></div>
+        <div><dt>Languages</dt><dd>American Sign Language and English.</dd></div>
+        <div><dt>Accuracy</dt><dd>Recognition can be wrong. Anything spoken can be corrected in one click, and sentences IRIS 5 is unsure of wait for you to check them.</dd></div>
+        <div><dt>Cost</dt><dd>Free while this demo lasts, through the IRIS 5 Hackathon judging (5 January 2027).</dd></div>
+      </dl>
     </section>
   </main>
-  <script type="module" src="demo.js"></script>
+
+  <footer class="foot">
+    <div class="wrap foot-row">
+      <p>Built for the IRIS 5 Hackathon on the <a href="https://www.sign-speak.com">Sign-Speak API</a>.</p>
+      <p><a href="https://github.com/moses946/DeafTalk">Source code on GitHub</a></p>
+    </div>
+  </footer>
+  <script src="site.js"></script>
 </body>
 </html>

@@ -43,3 +43,4 @@ main h2 { font-size: 28px; margin: 28px 0 8px; }
 .how { margin: 28px 0 40px; font-size: 18px; max-width: 900px; }
 .hint { color: var(--dt-text-secondary); }
 .meeting .hint { color: #e8eaed; }
+.back { margin: 0 0 8px; } .back a { color: #ffdd00; }

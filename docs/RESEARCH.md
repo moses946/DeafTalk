@@ -44,7 +44,7 @@ Facts below come from the READMEs of other entrants. They are not yet checked ag
 | Caption QA | experimentt278-code/signback | Draft text is signed back to the signer for confirmation |
 | Creators | muse-gs32/signcaption | ASL video to SRT captions |
 | Families | lcbasu/our-words | Hearing parents of Deaf kids; IRIS grades their practice. Takes my "ASL coach" idea |
-| **Meetings / voice bridges** | **kartikey54/sign-on-call** | Deaf on-call engineers: realtime IRIS + live avatar + tab-audio captions + TTS to teammates. **Closest to SignMeet, but it is a separate web app, not inside Meet** |
+| **Meetings / voice bridges** | **kartikey54/sign-on-call** | Deaf on-call engineers: realtime IRIS + live avatar + tab-audio captions + TTS to teammates. **Closest to DeafTalk, but it is a separate web app, not inside Meet** |
 | Fun / art | signkabob/SL2A (ASL → painting), tkosa2/ASLWeatherApp (a bear signs the weather) | |
 | Outside this hackathon | JackTheMan0/signbridge (Grok hackathon: phone call to a pharmacy), aelamin25/sign-to-voice (Imperial: clinic) | |
 

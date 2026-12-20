@@ -44,9 +44,9 @@ Meetings run on speech. A Deaf professional in a Google Meet call can read capti
 | | |
 |---|---|
 | **Hands-free** | Just sign toward your camera. Sign-Speak's **Sign Activity Detection** notices when you start and stop signing (it watches your gaze, so other hand movements mostly don't count), so there's nothing to press. |
-| **Be heard** | About 2 s after you stop, IRIS 5's sentence is spoken into the call **through your own Meet microphone**, so Meet's speaking indicator shows it's you. It's also posted in the chat as *“James (via ASL): …”*. Sentences keep coming as you keep signing; they're queued and spoken in order. |
+| **Be heard** | As IRIS 5 locks in your words, they're spoken into the call **through your own Meet microphone**, in a natural voice, so Meet's speaking indicator shows it's you. Long sentences start playing before you finish (*speak while I sign*). The whole sentence is also posted in the chat as *“James (via ASL): …”*. |
 | **Stay in control** | Every line you said is listed in the panel with a **Correct** button, which says *“Correction: …”*. If IRIS 5 is unsure (confidence below 60%), that sentence waits for you to check it instead. **Pause** stops detection (for example while you stretch or talk to someone in the room). |
-| **Follow along** | Colleagues' speech becomes large live captions, and the Sign-Speak avatar signs each finished sentence in the DeafTalk panel. |
+| **Follow along** | Click the DeafTalk icon once per meeting and DeafTalk hears the call. The Sign-Speak avatar signs each sentence colleagues say, with the sentence written under it. |
 | **Nothing for colleagues to install** | Hearing colleagues hear a voice, see a raised hand and read a chat line, in plain Google Meet. |
 
 Optional settings bring back the older, more deliberate style: **check each sentence before it's spoken**, **announce me first** (raise hand + chime + “James has something to say”), and **push-to-sign** (<kbd>Alt</kbd>+<kbd>S</kbd> to start and finish). The Sign button always works as a manual override. DeafTalk is **not a replacement for a qualified interpreter**: for important meetings, book one.
@@ -71,7 +71,7 @@ The extension runs two content scripts on `https://meet.google.com/*` from `docu
 
 0. **Hands-free signing.** The realtime session is created with Sign-Speak's `sign_activity_detection: { enabled: true, autotrigger: true }` (beta `sign-activity-detection`). Sign-Speak sends `sign_activity_detection.activity` (`signing` / `idle`) and starts and stops IRIS 5 recognition itself, so DeafTalk only listens for the resulting `slr.transcript.done`.
 1. **Microphone hook (`getUserMedia`).** When Meet asks for the mic, DeafTalk returns a **mixed track**: your real mic (off by default) plus DeafTalk's speech bus. Meet sends that track to everyone, so DeafTalk's voice simply *is* your microphone. Each request gets its own clone of the mix, so Meet stopping or swapping a track never breaks DeafTalk (`MicMixer`, [`shared/src/audio.ts`](shared/src/audio.ts)).
-2. **Meeting-audio hook (`RTCPeerConnection`).** Every remote audio track Meet receives (your colleagues) is collected into one stream. That stream goes to Sign-Speak speech recognition for captions and the avatar (`RemoteAudioCollector`). No tab-capture permission and no extra click are needed.
+2. **Meeting audio (toolbar icon → `chrome.tabCapture`).** Clicking the DeafTalk icon on the Meet tab (or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>) lets Chrome capture that tab, with no picker. An offscreen document opens the tab's audio, plays it back to your speakers (capture mutes the tab), and streams it as 16 kHz PCM to the Meet tab, where it becomes a local track for Sign-Speak speech recognition (`extension/src/offscreen.ts`, `PcmTrack`). Hooking Meet's own `RTCPeerConnection` audio is kept as a fallback, and a tab share from the panel as a last resort.
 3. **The panel.** Once you're in a call (Meet's "Leave call" button exists), a floating, draggable DeafTalk panel mounts in a shadow root, so Meet's styles and DeafTalk's can't collide ([`shared/src/panel.ts`](shared/src/panel.ts)).
 4. **Meet helpers** ([`extension/src/meet-dom.ts`](extension/src/meet-dom.ts)) find Meet's buttons by their accessible labels:
    - **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again 1.2 s after the last line. The chime and the words share one unmute.
@@ -96,16 +96,18 @@ The extension runs two content scripts on `https://meet.google.com/*` from `docu
 | `https://api.sign-speak.com/*` | The realtime call endpoints (WebRTC offer and answer). |
 | `https://deaftalk-hbc0.onrender.com/*` | The hosted DeafTalk server. |
 | `storage` | Your settings (name, voice, model, caption size). |
+| `tabCapture` | Hear the meeting when you click the DeafTalk icon on the Meet tab. |
+| `offscreen` | A hidden page that captures the tab's sound and keeps playing it to your speakers. |
 | Optional: your own server's address | Asked only if you set a self-hosted server in settings. |
 
-The camera and microphone use Meet's existing permission, so DeafTalk doesn't ask for its own.
+The camera and microphone use Meet's existing permission, so DeafTalk doesn't ask for its own. Tab capture needs no prompt: clicking the icon is the permission.
 
 ---
 
 ## Install and first call
 
-1. **Get the extension.** Download `deaftalk-extension.zip` from the [Releases](../../releases) page and unzip it, or build it yourself: `npm ci && npm run build` (output in `dist/extension`).
-2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and choose the folder. Chrome or Edge 111+ is required; no Chrome Web Store account is needed.
+1. **Get the extension.** Download `deaftalk-extension.zip` from [the DeafTalk website](https://deaftalk-hbc0.onrender.com/#install) (it has the same steps with pictures) or the [Releases](../../releases) page, and unzip it. Or build it yourself: `npm ci && npm run build` (output in `dist/extension`).
+2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and choose the folder. Chrome or Edge 116+ is required; no Chrome Web Store account is needed.
 3. The **DeafTalk settings** page opens.
    - Enter **your name** (used in the chat line, and in the announcement if you turn it on).
    - Choose a voice.
@@ -194,7 +196,7 @@ sequenceDiagram
   S-->>P: sign_activity_detection.activity "idle"
   S-->>P: slr.transcript.done "Can we go back to the last slide?" (confidence 0.9)
   Note over P: confidence >= 0.6: no review needed
-  P->>S: POST /audio/speech (tts.1), via DeafTalk server
+  P->>S: POST /api/speak → ElevenLabs Flash, or Sign-Speak tts.1
   S-->>P: MP3
   P->>M: unmute, play the sentence, re-mute
   M->>H: hears it from James's tile, sees the chat line
@@ -227,7 +229,7 @@ sequenceDiagram
 
 | Mode | When | Sign → text | Meeting captions | Avatar |
 |---|---|---|---|---|
-| **Live** (hands-free) | Default | Sign Activity Detection starts and stops realtime IRIS 5 over WebRTC: words lock in while you sign, about 2 s after you stop | Yes, realtime `asr` | Live avatar video |
+| **Live** (hands-free) | Default | Sign Activity Detection starts and stops realtime IRIS 5 over WebRTC: words lock in while you sign (`eagerness: eager`) and are spoken in chunks | Yes, realtime `asr` | Live avatar video |
 | **Clip** | **Automatic** if the live session can't connect (firewalls that block WebRTC, network errors). The panel says so. | Press Sign / Done: your signing is recorded as MP4, then `/api/recognize` → IRIS 5 REST, about 15–35 s (hands-free needs the live session) | Off | Rendered avatar clips (`/api/sign`) |
 | **Sample** | Web demo default, or the extension's settings | A recorded sample signer stands in for the camera; **IRIS 5 really reads it** | The demo colleagues' known lines | Real Sign-Speak avatar clips |
 
@@ -243,7 +245,7 @@ sequenceDiagram
 | Signing → English, live | realtime `slr`: `slr.start/stop`, `slr.transcript.delta/done` | **IRIS 5 Glance** final, Glimpse interim |
 | Meeting audio → captions | realtime `asr`: `asr.transcript.delta/done` | `asr.1` |
 | Captions → avatar, live | realtime `slg`: `slg.render`, `slg.render.started/done` | `slg.3.md` |
-| Your words → the meeting | `POST /v1/audio/speech` (synchronous MP3) | `tts.1` |
+| Your words → the meeting | `POST /v1/audio/speech` (synchronous MP3), or ElevenLabs when `ELEVENLABS_API_KEY` is set | `tts.1` / `eleven_flash_v2_5` |
 | Signing → English, clip mode | `POST /v1/sign/translations` (inline base64) + polling | IRIS 5 Glance / View / Gaze |
 | Avatar clip, clip mode | `POST /v1/sign/generations` + polling | `slg.3.md` (720p) |
 
@@ -270,7 +272,7 @@ Other checks:
 - **Accessibility:** axe-core reports **0 WCAG 2.2 AA violations** for the extension panel and the whole web demo.
 - **Finding:** Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"), so DeafTalk records **MP4**.
 
-Not yet measured: live-mode latency in a real Meet call. The build sandbox's network proxy blocks the realtime call, so this is the next step of the [real-Meet checklist](docs/DEMO-SCRIPT.md).
+Measured on the hosted server (20 Dec): `/api/speak` took 1.2 s ("Yes.") to 3.6 s (121 characters) with Sign-Speak `tts.1`, which is why ElevenLabs Flash is used when configured. End-to-end live latency in a real Meet call has been confirmed working but not yet timed.
 
 ---
 
@@ -319,9 +321,10 @@ Quota and rate errors (402, 429, 503, 504) are passed through so the UI can expl
 
 ## Privacy and safety
 
-- Camera video and meeting audio go to Sign-Speak only while the panel is on. DeafTalk stores no video, audio or transcripts.
+- Camera video and meeting audio go to Sign-Speak only while DeafTalk is on. The words to be spoken go to the voice service (ElevenLabs when configured, otherwise Sign-Speak `tts.1`). DeafTalk stores no video, audio or transcripts.
+- A live session closes itself after 10 minutes with no signing or speech, and after 60 minutes in all; the web demo also closes it when its tab has been hidden for 2 minutes. The server refuses session requests without an `Origin` header and has a daily budget (`SESSIONS_PER_DAY`, `CLIPS_PER_DAY`).
 - The Sign-Speak secret key stays on the server. Browsers get one-session secrets that expire in 120 s if unused.
-- Nothing is spoken without the signer's confirmation (unless they turn review off), and every line is attributed "via ASL".
+- By default DeafTalk speaks what IRIS 5 is confident of straight away (review is a setting); anything said can be corrected in one click, unsure sentences wait for the signer, and every line is attributed "via ASL" in the chat.
 - The extension only talks to Meet, Sign-Speak and the server address you set.
 
 ---
@@ -337,7 +340,7 @@ npm run e2e                                    # Chromium end-to-end tests (serv
 npm run pack                                   # deaftalk-extension.zip
 ```
 
-**Unit tests** (Vitest, 27) cover:
+**Unit tests** (Vitest, 54) cover:
 - server routes, origins, rate limits and error mapping
 - session config
 - the controller's sign and listen flows
@@ -374,7 +377,7 @@ docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
 ## Limitations
 
 - ASL and English only (Sign-Speak's current languages).
-- Recognition can be wrong, especially with poor light or framing. With review off, a sentence IRIS 5 is sure of is spoken straight away; **Correct** says a correction afterwards, and unsure sentences wait for review.
+- Recognition can be wrong, especially with poor light or framing. With review off, words IRIS 5 is sure of are spoken straight away, a few at a time; **Correct** says a correction afterwards, and unsure words stop the flow and wait for review.
 - Sign Activity Detection is a Sign-Speak preview feature; how well it ignores non-signing movement in real meetings still needs testing.
 - DeafTalk hooks Meet's page. A Meet redesign can break the hand, chat and mute helpers; the voice and the panel keep working.
 - Clip mode is slower (15–35 s) and has no live captions.

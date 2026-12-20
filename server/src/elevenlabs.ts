@@ -22,6 +22,9 @@ interface VoiceListing {
   voices?: Array<{ voice_id: string; name?: string; labels?: Record<string, string> }>;
 }
 
+/** After this, /api/speak falls back to Sign-Speak tts.1. */
+const TIMEOUT_MS = 6000;
+
 export class ElevenLabsError extends Error {
   constructor(
     public status: number,
@@ -39,7 +42,7 @@ export function createElevenLabs(o: ElevenLabsOptions) {
 
   async function lookUpVoices(): Promise<Record<Gender, string>> {
     if (o.voices?.female && o.voices?.male) return o.voices as Record<Gender, string>;
-    const res = await f(`${base}/v2/voices?voice_type=default&page_size=100`, { headers: { 'xi-api-key': o.apiKey } });
+    const res = await f(`${base}/v2/voices?voice_type=default&page_size=100`, { headers: { 'xi-api-key': o.apiKey }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw new ElevenLabsError(res.status, `ElevenLabs voice list failed (${res.status})`);
     const list = ((await res.json()) as VoiceListing).voices ?? [];
     const pick = (g: Gender) => {
@@ -71,6 +74,8 @@ export function createElevenLabs(o: ElevenLabsOptions) {
         method: 'POST',
         headers: { 'xi-api-key': o.apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
         body: JSON.stringify({ text, model_id: model }),
+        // A hung request must not stall the signer's voice: Sign-Speak tts.1 takes over.
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!res.ok) {
         const detail = await res.text().catch(() => '');

@@ -121,6 +121,11 @@ export const MIN_AUTO_CONFIDENCE = 0.6;
 export const TURN_GAP_MS = 30_000;
 
 const MAX_CAPTIONS = 50;
+/** A live session with no signing and no meeting speech for this long is closed (it costs per minute). */
+export const IDLE_STOP_MS = 10 * 60_000;
+/** The longest one live session runs before it is closed; Start opens a fresh one. */
+export const MAX_SESSION_MS = 60 * 60_000;
+const LIVE_TURNS: TurnState[] = ['ready', 'signing', 'reviewing', 'speaking', 'waiting'];
 
 export class Controller {
   snap: Snapshot = {
@@ -166,14 +171,21 @@ export class Controller {
   /** The next line opens a turn that was just announced: give it the name prefix. */
   private prefixNext = false;
   private soundWaiters: Array<() => void> = [];
+  private idleMs: number;
+  private maxMs: number;
+  private liveSince = 0;
+  private lastActivity = 0;
+  private limitTimer: ReturnType<typeof setInterval> | undefined;
   private now: () => number;
 
   constructor(
     private p: Platform,
     public settings: Settings,
-    opts: { now?: () => number } = {},
+    opts: { now?: () => number; idleMs?: number; maxMs?: number } = {},
   ) {
     this.now = opts.now ?? Date.now;
+    this.idleMs = opts.idleMs ?? IDLE_STOP_MS;
+    this.maxMs = opts.maxMs ?? MAX_SESSION_MS;
     this.engine = p.createEngine({
       onEvent: (e) => this.onEvent(e),
       onState: (s, d) => this.onSessionState(s, d),
@@ -255,6 +267,7 @@ export class Controller {
   }
 
   async disconnect() {
+    clearInterval(this.limitTimer);
     await this.engine.stop();
     this.relay.dispose();
     this.set({ turn: 'off', signing: [], review: '', liveCaption: '' });
@@ -453,13 +466,40 @@ export class Controller {
     if (s === 'connecting') this.set({ turn: 'connecting' });
     else if (s === 'waiting') this.set({ turn: 'waiting', queuePosition: typeof d === 'number' ? d : null });
     else if (s === 'live') {
+      this.liveSince = this.lastActivity = this.now();
+      clearInterval(this.limitTimer);
+      this.limitTimer = setInterval(() => void this.checkLimits(), 30_000);
       this.set({ turn: 'ready', queuePosition: null, message: null });
       this.refreshHandsFree();
     } else if (s === 'ended') this.set({ turn: 'off', message: d && d !== 'hung_up' ? { kind: 'error', text: `Session ended: ${String(d)}` } : null });
     else if (s === 'error') this.set({ turn: 'error', message: { kind: 'error', text: String(d ?? 'Connection problem') } });
   }
 
+  /**
+   * Close the live session when nobody has signed or spoken for a while, or it has run its
+   * maximum length. A live session is billed per minute and holds one of the account's few
+   * live slots, so a forgotten tab must not keep it.
+   */
+  async checkLimits() {
+    if (!LIVE_TURNS.includes(this.snap.turn) || this.draining) return;
+    const t = this.now();
+    const idle = t - this.lastActivity >= this.idleMs;
+    const tooLong = t - this.liveSince >= this.maxMs;
+    if (!idle && !tooLong) return;
+    await this.disconnect();
+    this.set({
+      message: {
+        kind: 'info',
+        text: idle
+          ? `DeafTalk paused after ${Math.round(this.idleMs / 60_000)} minutes with no signing or speech. Press Start DeafTalk to continue.`
+          : `DeafTalk restarts its connection every ${Math.round(this.maxMs / 60_000)} minutes. Press Start DeafTalk to continue.`,
+      },
+    });
+  }
+
   private onEvent(e: SignSpeakEvent) {
+    // Signing and meeting speech keep the session alive (see checkLimits).
+    if (/^(slr|asr)\.transcript\.|activity$|^slg\.render\.started$/.test(e.type ?? '')) this.lastActivity = this.now();
     switch (e.type) {
       case 'sign_activity_detection.activity':
       case 'hotsign.activity': {

@@ -39,6 +39,10 @@ const app = createApp({
     baseUrl: process.env.SIGN_SPEAK_BASE_URL,
     authHeader: process.env.SIGN_SPEAK_AUTH_HEADER === 'x-api-key' ? 'x-api-key' : 'bearer',
   }),
+  limits: {
+    sessionsPerDay: Number(process.env.SESSIONS_PER_DAY) || undefined,
+    clipsPerDay: Number(process.env.CLIPS_PER_DAY) || undefined,
+  },
   // Meet is where the extension's content script runs; its requests carry Meet's origin.
   allowedOrigins: ['https://meet.google.com', ...(process.env.ALLOWED_ORIGINS ?? '').split(',')].map((s) => s.trim()).filter(Boolean),
 });

@@ -260,3 +260,13 @@ $('test-sound').addEventListener('click', async () => {
 });
 
 build();
+
+// A live session costs per minute and holds one of the account's few live slots: if this tab is
+// left in the background for two minutes, end it. Coming back shows "Start DeafTalk" again.
+let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hiddenTimer);
+  if (document.visibilityState === 'hidden' && mode === 'live') {
+    hiddenTimer = setTimeout(() => void controller?.disconnect(), 2 * 60_000);
+  }
+});

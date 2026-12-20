@@ -1,6 +1,7 @@
 // Builds the Chrome extension (dist/extension) and the judge web demo (dist/web-demo).
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { zipDir } from './zip.mjs';
 
 const common = { bundle: true, target: 'chrome111', loader: { '.css': 'text' }, logLevel: 'warning', legalComments: 'none' };
 
@@ -24,5 +25,7 @@ if (existsSync('web-demo/src/demo.ts')) {
   await build({ ...common, target: 'es2022', entryPoints: ['web-demo/src/demo.ts'], format: 'esm', outfile: 'dist/web-demo/demo.js' });
   cpSync('web-demo/static', 'dist/web-demo', { recursive: true });
   writeFileSync('dist/web-demo/theme.css', theme);
+  // The website offers the extension as a download, always the build that matches this server.
+  zipDir('dist/extension', 'dist/web-demo/deaftalk-extension.zip');
 }
 console.log('built dist/extension and dist/web-demo');

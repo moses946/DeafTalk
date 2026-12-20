@@ -3,14 +3,15 @@ import { createApp } from '../../server/src/app.ts';
 import { createSignSpeak } from '../../shared/src/signspeak.ts';
 import { fakeSignSpeak } from './fake-signspeak.ts';
 
-function setup(fail?: { status: number; code: string }, limits?: { sessionPerMinute?: number; speakPerMinute?: number }) {
+function setup(fail?: { status: number; code: string }, limits?: { sessionPerMinute?: number; speakPerMinute?: number; sessionsPerDay?: number }) {
   const fake = fakeSignSpeak({ fail });
   const app = createApp({
     signspeak: createSignSpeak({ apiKey: 's8k_sk_test', baseUrl: 'https://fake/v1', fetch: fake.fetch }),
     allowedOrigins: ['https://demo.example'],
     limits,
   });
-  const post = (path: string, body?: unknown, origin?: string) =>
+  // Sessions are only minted for browsers, which always send Origin on a POST.
+  const post = (path: string, body?: unknown, origin: string | undefined = path === '/api/session' ? 'https://demo.example' : undefined) =>
     Promise.resolve(
       app.request(path, {
         method: 'POST',
@@ -133,5 +134,23 @@ describe('CORS preflight', () => {
     const { app } = setup();
     const res = await Promise.resolve(app.request('/api/speak', { method: 'OPTIONS', headers: { Origin: 'chrome-extension://abc' } }));
     expect(res.status).toBe(204);
+  });
+});
+
+describe('cost protection', () => {
+  it('refuses to mint a session without an Origin header (no scripted minting)', async () => {
+    const { app } = setup();
+    const res = await app.request('/api/session', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    expect(res.status).toBe(403);
+    expect((await res.json()).error.code).toBe('origin_required');
+  });
+
+  it('stops minting sessions once the daily budget is used, for everyone', async () => {
+    const { post } = setup(undefined, { sessionsPerDay: 2, sessionPerMinute: 100 });
+    expect((await post('/api/session', {})).status).toBe(200);
+    expect((await post('/api/session', {})).status).toBe(200);
+    const res = await post('/api/session', {});
+    expect(res.status).toBe(429);
+    expect((await res.json()).error.code).toBe('daily_budget');
   });
 });

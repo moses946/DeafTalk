@@ -1,0 +1,15 @@
+# Keeps the free Render server awake through hackathon judging (it sleeps after 15 minutes idle,
+# and a cold start takes 30-60 s). Stops pinging after 6 Jan 2027; delete this file then.
+name: Keep the demo server awake
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        run: |
+          if [ "$(date -u +%Y%m%d)" -gt 20270106 ]; then echo "Judging is over; not pinging."; exit 0; fi
+          curl -fsS --max-time 90 --retry 2 https://deaftalk-hbc0.onrender.com/api/health

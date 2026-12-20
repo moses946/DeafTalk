@@ -16,7 +16,14 @@ export interface AppOptions {
   allowedOrigins?: string[];
   /** Allow any chrome-extension:// origin (unpacked builds get a random id). */
   allowExtensions?: boolean;
-  limits?: { sessionPerMinute?: number; speakPerMinute?: number; recognizePerMinute?: number };
+  limits?: {
+    sessionPerMinute?: number;
+    speakPerMinute?: number;
+    recognizePerMinute?: number;
+    /** Server-wide daily budgets, so a public demo can't drain the account's credit. */
+    sessionsPerDay?: number;
+    clipsPerDay?: number;
+  };
   now?: () => number;
 }
 
@@ -30,6 +37,11 @@ export function createApp(opts: AppOptions) {
   const speakLimit = new RateLimiter(opts.limits?.speakPerMinute ?? 30, 60_000, now);
   const recognizeLimit = new RateLimiter(opts.limits?.recognizePerMinute ?? 8, 60_000, now);
   const signLimit = new RateLimiter(opts.limits?.recognizePerMinute ?? 12, 60_000, now);
+  const DAY = 24 * 60 * 60_000;
+  const sessionBudget = new RateLimiter(opts.limits?.sessionsPerDay ?? 300, DAY, now);
+  const clipBudget = new RateLimiter(opts.limits?.clipsPerDay ?? 300, DAY, now);
+  const overBudget = (c: { json: (b: unknown, s: 429) => Response }) =>
+    c.json({ error: { code: 'daily_budget', message: 'The free demo has reached today\'s limit. Please try again tomorrow.' } }, 429);
   const allowed = new Set(opts.allowedOrigins ?? []);
 
   function originOk(origin: string | undefined, self: string): boolean {
@@ -60,7 +72,10 @@ export function createApp(opts: AppOptions) {
   app.get('/api/health', (c) => c.json({ ok: true, voice: opts.elevenlabs ? 'elevenlabs' : 'sign-speak' }));
 
   app.post('/api/session', async (c) => {
+    // Sessions cost per minute: only browsers (the extension or the website) may start one.
+    if (!c.req.header('origin')) return c.json({ error: { code: 'origin_required', message: 'Sessions are started from the DeafTalk extension or website.' } }, 403);
     if (!sessionLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many sessions, wait a minute.' } }, 429);
+    if (!sessionBudget.take('all')) return overBudget(c);
     let body: SessionOptions = {};
     try {
       body = (await c.req.json()) as SessionOptions;
@@ -116,6 +131,7 @@ export function createApp(opts: AppOptions) {
    */
   app.post('/api/recognize', async (c) => {
     if (!recognizeLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many clips, wait a minute.' } }, 429);
+    if (!clipBudget.take('all')) return overBudget(c);
     const mime = (c.req.header('content-type') ?? '').split(';')[0].trim();
     if (!['video/mp4', 'video/webm', 'video/quicktime'].includes(mime)) return c.json({ error: { code: 'unsupported_media', message: 'Send video/mp4 or video/webm.' } }, 415);
     const buf = new Uint8Array(await c.req.arrayBuffer());
@@ -140,6 +156,7 @@ export function createApp(opts: AppOptions) {
   /** REST avatar clip, for clip mode: { text } -> { url, duration }. */
   app.post('/api/sign', async (c) => {
     if (!signLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many requests, wait a minute.' } }, 429);
+    if (!clipBudget.take('all')) return overBudget(c);
     let body: { text?: string; avatar?: string } = {};
     try {
       body = await c.req.json();

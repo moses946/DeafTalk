@@ -391,3 +391,62 @@ describe('Controller hearing the meeting (tab audio)', () => {
     expect(c.snap.hearingMeeting).toBe(false);
   });
 });
+
+describe('Controller session limits (cost and live-slot protection)', () => {
+  function limited() {
+    let t = 0;
+    let h!: EngineHandlers;
+    let stopped = 0;
+    const engine: Engine = {
+      async start() {
+        h.onState('live');
+      },
+      async stop() {
+        stopped++;
+      },
+      slrStart: () => true,
+      slrStop: () => true,
+      sign: () => true,
+      setAudio: async () => {},
+    };
+    const c = new Controller(
+      {
+        createEngine: (handlers) => ((h = handlers), engine),
+        mint: async () => ({ client_secret: 's8k_cs_x', expires_at: 0, ice_servers: [] }),
+        getCamera: async () => null,
+        meetingAudio: () => null,
+        speak: async () => {},
+      },
+      { name: 'James', announce: false, reviewBeforeSpeaking: false, handsFree: true, autoSlg: 'off' },
+      { now: () => t, idleMs: 600_000, maxMs: 3_600_000 },
+    );
+    return { c, emit: (e: any) => h.onEvent(e), at: (ms: number) => (t = ms), stopped: () => stopped };
+  }
+
+  it('closes a session after 10 minutes with no signing or speech, and says how to continue', async () => {
+    const { c, at, stopped } = limited();
+    await c.connect();
+    at(599_000);
+    await c.checkLimits();
+    expect(c.snap.turn).toBe('ready');
+    at(600_000);
+    await c.checkLimits();
+    expect(stopped()).toBe(1);
+    expect(c.snap.turn).toBe('off');
+    expect(c.snap.message?.text).toMatch(/no signing or speech/);
+  });
+
+  it('meeting speech and signing keep it alive; it still closes at the maximum length', async () => {
+    const { c, emit, at, stopped } = limited();
+    await c.connect();
+    for (let m = 5; m < 60; m += 5) {
+      at(m * 60_000);
+      emit({ type: 'asr.transcript.done', text: 'Still talking.' });
+      await c.checkLimits();
+    }
+    expect(stopped()).toBe(0);
+    at(3_600_000);
+    await c.checkLimits();
+    expect(stopped()).toBe(1);
+  });
+});

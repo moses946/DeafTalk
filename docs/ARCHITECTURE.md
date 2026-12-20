@@ -5,24 +5,29 @@ flowchart LR
   subgraph Meet["Google Meet tab (Chrome extension)"]
     direction TB
     GUM["getUserMedia hook<br/>Meet's mic = real mic + DeafTalk speech<br/>(MicMixer)"]
-    PC["RTCPeerConnection hook<br/>colleagues' audio<br/>(RemoteAudioCollector)"]
-    UI["DeafTalk panel<br/>avatar · captions · Sign · review"]
+    PCM["PcmTrack<br/>the meeting's sound, rebuilt<br/>as a local track"]
+    UI["DeafTalk panel<br/>avatar + its caption · you + Correct"]
     CTRL["Controller<br/>turn-taking state machine"]
     RT["RealtimeSession<br/>(WebRTC)"]
     DOM["Meet helpers<br/>unmute · raise hand · chat"]
     UI <--> CTRL
     CTRL --> RT
     CTRL --> DOM
-    CTRL -- "TTS MP3" --> GUM
-    PC -- "meeting audio track" --> RT
+    CTRL -- "voice MP3" --> GUM
+    PCM -- "meeting audio track" --> RT
   end
-  BG["Extension background worker<br/>(allowlisted fetch)"]
+  ICON(["DeafTalk toolbar icon<br/>one click per meeting"])
+  BG["Extension background worker<br/>allowlisted fetch · tabCapture.getMediaStreamId"]
+  OFF["Offscreen document<br/>captures the tab, plays it to the speakers,<br/>sends 16 kHz PCM"]
+  ICON --> BG --> OFF
+  OFF -- "PCM via the worker" --> PCM
   SRV["DeafTalk server (Render)<br/>/api/session · /api/speak<br/>holds the secret key"]
   SS[("Sign-Speak API")]
   PEOPLE(("Hearing colleagues"))
 
   CTRL -. "session / speak" .-> BG --> SRV
-  SRV -- "client_secrets · audio/speech" --> SS
+  SRV -- "client_secrets · audio/speech (tts.1)" --> SS
+  SRV -. "voice (optional)" .-> EL[("ElevenLabs Flash")]
   RT == "camera (slr) + meeting audio (asr) up<br/>avatar video (slg) + events down" ==> SS
   GUM == "Meet's own WebRTC" ==> PEOPLE
 ```
@@ -31,7 +36,7 @@ flowchart LR
 
 | Piece | File | Job |
 |---|---|---|
-| Server | `server/src/app.ts` | Mints a short-lived client secret for one realtime session, with the config fixed on the server. Turns text into MP3 with `tts.1`. Origin allowlist and per-client rate limits. |
+| Server | `server/src/app.ts` | Mints a short-lived client secret for one realtime session, with the config fixed on the server. Turns text into MP3 with ElevenLabs Flash when configured, else `tts.1` (6 s timeout, then `tts.1`). Daily budget and `Origin` required for sessions. Origin allowlist and per-client rate limits. |
 | Realtime client | `shared/src/realtime.ts` | WebRTC session as in Sign-Speak's realtime guide: audio section first, trickle ICE, `sign-speak-events` data channel, events queued until `session.admitted`. |
 | Controller | `shared/src/controller.ts` | Turn-taking state machine: ready → signing → reviewing → speaking. Runs the listen flow at the same time. Platform-agnostic. |
 | Relay | `shared/src/relay.ts` | `asr.transcript.done` → `slg.render`. `AUTO_SLG` detection: if the avatar starts an asr sentence we didn't send, stop relaying. |
@@ -48,7 +53,7 @@ flowchart LR
 
 ## Design decisions
 
-- **Review before speaking (default on):** recognition is probabilistic, and a voice in a meeting can't be unsaid. The draft is editable; Enter speaks it.
+- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Locked words are spoken in chunks as you sign; unsure words stop the flow and wait for review, and any line can be corrected in one click. Review before speaking is a setting.
 - **Attribution:** every spoken line starts with “<name>, via ASL:”, so nobody mistakes the synthetic voice for the person's own, or for an interpreter.
 - **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's two routes and Sign-Speak's call endpoints).

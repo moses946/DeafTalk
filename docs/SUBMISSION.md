@@ -1,40 +1,71 @@
-# Submission text (paste into the hackathon form)
+# Submission text (IRIS 5 Hackathon form)
+
+Each answer below is under the form's 1,000-character limit. The working copy, with the video plan and the pre-submit checklist, is the submission doc.
 
 **Project name:** DeafTalk
 
-**Tagline:** A two-way ASL voice in Google Meet. Sign and be heard; see the meeting signed.
+**Short description:** DeafTalk gives Deaf signers a two-way ASL voice inside Google Meet. They sign to their camera and IRIS 5 speaks their words into the call, while a Sign-Speak avatar signs what everyone else says.
 
-**What it does**
-DeafTalk is a Chrome extension that adds a panel to Google Meet for Deaf participants who use ASL.
-- **Take the floor:** press Sign or Alt+S. DeafTalk raises your hand and says “James has something to say” into the call.
-- **Be heard:** sign to your camera. IRIS 5 reads your signing live. You check the text, and it is spoken into the meeting through your own Meet microphone, attributed as “James, via ASL”, and posted in chat.
-- **Follow along:** colleagues' speech becomes live captions and is signed by the Sign-Speak avatar.
+## What problem does it solve, and who is it for?
 
-Hearing colleagues install nothing.
+Deaf people who sign are shut out of the place most work now happens: the video meeting. Meet, Zoom and Teams expect speech. A Deaf signer has to type in chat while the conversation moves on, or wait days for an interpreter that most meetings never get.
 
-**How it uses the Sign-Speak API**
-- One realtime WebRTC session carries IRIS 5 Glance recognition of the signer's camera (continuous mode, glimpse interim), speech recognition of the meeting's audio (asr.1), and the live signing avatar (slg.3, driven by slg.render).
-- Text to speech (tts.1) gives the signer a voice.
-- A small server mints one-session client secrets, so the key never reaches a browser.
-- The speech-to-sign relay detects whether Sign-Speak signs recognised speech by itself, and switches off to avoid double signing.
+DeafTalk is for Deaf and hard of hearing ASL users who work with hearing colleagues. It lives inside Google Meet, the tool they already use, and works in any meeting with no booking:
+- Sign to your camera, hands-free. IRIS 5 reads it and your words are spoken into the call through your own Meet microphone, in a natural voice, with your name in chat.
+- Everything hearing colleagues say is signed by a live Sign-Speak avatar, with the line shown under it.
+- Anything said can be corrected in one click.
 
-**Why it matters**
-Interpreters are booked days ahead; most meetings never get one. DeafTalk works in the tool people already use, for every meeting.
+Hearing colleagues install nothing and change nothing. It is not a replacement for a qualified interpreter; it is a voice for the meetings that never get one.
 
-**Accessibility**
-- GOV.UK palette and focus style, Okabe–Ito speaker colours, Atkinson Hyperlegible.
-- Keyboard-only use, adjustable 18–40 px captions, high-contrast and dark themes.
-- Review before anything is spoken. Zero axe-core WCAG 2.2 AA violations in automated tests.
+## Which parts are new?
 
-**Try it**
-- Web demo, no install: https://deaftalk-hbc0.onrender.com (Sample mode: no camera; Live mode: your camera and IRIS 5)
-- Extension and source: https://github.com/moses946/deaftalk (load unpacked; 2 minutes)
+All of it is new. The first commit is 19 Dec 2026, after API access opened; everything was built in the Submission Period on the Sign-Speak API:
+- the Chrome extension for Google Meet: panel, mic injection, Meet helpers
+- one realtime Sign-Speak session per user carrying IRIS 5 recognition, speech recognition and the live avatar
+- hands-free signing with Sign Activity Detection and eager locking
+- "speak while I sign": locked IRIS 5 words are spoken before the sentence ends
+- meeting audio from the toolbar icon (tabCapture in an offscreen document)
+- the speech-to-sign relay, review and one-click correction
+- clip-mode fallback using IRIS 5 REST translations
+- the server (short-lived client secrets, voices), the web demo, tests and docs
 
-**Video:** <YouTube/Vimeo link, 3 minutes or less>
+Prior work, disclosed: the tab-capture pattern follows my earlier Signvrse meeting-capture extension; no code was copied. Used as-is: ElevenLabs (optional voice), Hono, esbuild.
 
-**Limitations, honestly**
-- ASL and English only.
-- Recognition can be wrong, which is why the signer reviews first.
-- It hooks Meet's page, so a Meet redesign can break the hand, chat and mute helpers (the voice and panel keep working).
-- Sign-Speak allows 2 live sessions per account by default.
-- Not a replacement for a qualified interpreter.
+## Working prototype
+
+- **Website, with the download and illustrated install steps:** https://deaftalk-hbc0.onrender.com
+- **No install:** https://deaftalk-hbc0.onrender.com/try.html (Sample mode needs no camera; Live mode uses your camera with IRIS 5)
+- **Extension:** download `deaftalk-extension.zip` from the website, unzip, `chrome://extensions` → Developer mode → Load unpacked. Join a Meet call and click the DeafTalk icon. Chrome or Edge 116+. No Sign-Speak key needed; free through 5 Jan 2027.
+
+## How is Sign-Speak's technology integrated?
+
+IRIS 5 is the core: it turns the signer's camera into English, live.
+
+One realtime WebRTC session per user (POST /v1/realtime/client_secrets on our server, then POST /v1/realtime/calls from the browser) carries all three modalities:
+- slr: IRIS 5 Glance final with Glimpse interim, continuous mode, eagerness "eager", and Sign Activity Detection with autotrigger, so signing starts and stops recognition hands-free. Locked words are spoken early.
+- asr: asr.1 on the meeting's audio, captured from the Meet tab.
+- slg: slg.3.md live avatar; each finished meeting sentence is sent with slg.render.
+
+Beta headers: slr-continuous, sign-activity-detection.
+Clip-mode fallback when WebRTC is blocked: POST /v1/sign/translations (IRIS 5) and /v1/sign/generations.
+Voice: Sign-Speak /v1/audio/speech (tts.1) is built in; ElevenLabs can be switched on for more voice choice, and tts.1 takes over if it fails.
+The secret key stays on the server; browsers only get short-lived client secrets.
+
+## Technical verification
+
+Public repository with the full source and history: https://github.com/moses946/DeafTalk (first commit 19 Dec 2026).
+
+Hosted and checkable now:
+- Web demo and API: https://deaftalk-hbc0.onrender.com
+- /api/health reports the server is up and which voice is in use.
+
+Where to check the Sign-Speak usage in the code:
+- shared/src/session-config.ts: the realtime session config (IRIS 5 slr, asr, slg, Sign Activity Detection)
+- server/src/app.ts: client-secret minting and the REST fallbacks
+- shared/src/realtime.ts: the WebRTC call, data channel and events
+- shared/src/controller.ts and shared/src/chunker.ts: turning IRIS 5 events into speech
+- extension/src/: the Meet integration
+
+Our account's usage will show realtime sessions with slr+asr+slg and the two betas, plus translations and speech calls. 54 unit tests run with npm test.
+
+**Repository:** https://github.com/moses946/DeafTalk

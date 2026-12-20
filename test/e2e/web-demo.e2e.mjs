@@ -14,7 +14,7 @@ async function openDemo(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const logs = [];
   page.on('console', (m) => m.text().startsWith('[DeafTalk audio]') && logs.push(m.text()));
-  await page.goto(SERVER + '/');
+  await page.goto(SERVER + '/try.html');
   return { page, logs, panel: page.locator('deaftalk-panel') };
 }
 
@@ -35,7 +35,7 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 });
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(SERVER + '/');
+    await page.goto(SERVER + '/try.html');
     const panel = page.locator('deaftalk-panel');
 
     await panel.getByRole('button', { name: 'Start DeafTalk' }).click();

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Try DeafTalk in your browser</title>
+  <meta name="description" content="DeafTalk lets Deaf people sign in Google Meet and be heard, and see the meeting signed by an avatar. Built on Sign-Speak IRIS 5.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="demo.css">
+</head>
+<body class="dt-root">
+  <a class="skip" href="#try">Skip to the demo</a>
+  <header class="hero">
+    <div class="wrap">
+      <p class="back"><a href="/">DeafTalk home</a> · <a href="/#install">Install the Chrome extension</a></p>
+      <h1>Try DeafTalk in your browser</h1>
+      <p class="lead">This page works like a Google Meet call. The panel on the right is the same one the DeafTalk extension adds to Meet: sign to be heard, and see what colleagues say signed by the avatar.</p>
+    </div>
+  </header>
+
+  <main id="try" class="wrap">
+
+    <fieldset class="mode">
+      <legend>Choose how to try it</legend>
+      <div class="check"><input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample"><strong>Sample mode</strong>: no camera needed. A recorded sample signer stands in for your camera, and <strong>IRIS 5 really reads the clip</strong> (it takes about 20 seconds). The colleagues' lines are fixed; the avatar clips are real Sign-Speak output. Turn your sound on.</label></div>
+      <div class="check"><input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live"><strong>Live mode</strong>: sign to your own camera. IRIS 5 reads it live and the avatar signs the colleagues' words live. If your network blocks live video, DeafTalk switches to clip mode. Uses your camera; nothing is stored.</label></div>
+      <div class="row">
+        <label for="name">Your name</label>
+        <input id="name" value="James" maxlength="40" autocomplete="given-name">
+      </div>
+      <div class="row">
+        <button class="dt-btn" type="button" id="test-sound">🔊 Test sound</button>
+        <span id="test-sound-status" role="status"></span>
+      </div>
+      <p class="hint" id="live-note" hidden>Live mode sends your camera video to Sign-Speak only while the panel is on, and stops when you leave this page. Your browser will ask for the camera.</p>
+    </fieldset>
+
+    <div class="stage">
+      <section class="meeting" aria-labelledby="meeting-h">
+        <h3 id="meeting-h">The meeting</h3>
+        <div class="tiles">
+          <figure class="tile">
+            <div class="face" style="--c: var(--dt-speaker-5)" aria-hidden="true">P</div>
+            <figcaption><span class="chip" style="--c: var(--dt-speaker-5)"></span>Priya</figcaption>
+          </figure>
+          <figure class="tile">
+            <div class="face" style="--c: var(--dt-speaker-6)" aria-hidden="true">M</div>
+            <figcaption><span class="chip" style="--c: var(--dt-speaker-6)"></span>Marcus</figcaption>
+          </figure>
+          <figure class="tile you">
+            <video id="you" muted playsinline loop aria-label="Your camera"></video>
+            <figcaption><span class="chip" style="--c: var(--dt-speaker-3)"></span><span id="you-label">James (you)</span></figcaption>
+          </figure>
+        </div>
+        <div class="say">
+          <p class="hint">Make a colleague speak:</p>
+          <div class="dt-actions" id="lines"></div>
+        </div>
+        <div class="heard">
+          <h4>What the meeting hears from you</h4>
+          <ol id="heard" aria-live="polite"><li class="empty">Nothing yet. Press <strong>🤟 Sign</strong> in the DeafTalk panel.</li></ol>
+        </div>
+      </section>
+      <aside class="panel-slot" id="panel-slot" aria-label="DeafTalk panel"></aside>
+    </div>
+
+    <section class="how" aria-labelledby="how-h">
+      <h2 id="how-h">How it works</h2>
+      <ol>
+        <li>One <strong>Sign-Speak realtime session</strong> (WebRTC) carries your camera for <strong>IRIS 5</strong> sign recognition, the meeting's audio for speech recognition, and the <strong>live avatar</strong> back.</li>
+        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. As IRIS 5 locks in your words, they are spoken <em>into your Meet microphone</em>, before your sentence even ends. Sentences IRIS 5 is unsure of wait for you to check them.</li>
+        <li>Each sentence a colleague finishes is sent to the avatar, which signs it in the panel.</li>
+        <li>The Sign-Speak key stays on the DeafTalk server, which only hands out one-session secrets.</li>
+      </ol>
+      <p><a href="/#install">Install the Chrome extension</a> · <a href="https://github.com/moses946/DeafTalk">Source code</a> · DeafTalk is not a replacement for a qualified sign language interpreter.</p>
+    </section>
+  </main>
+  <script type="module" src="demo.js"></script>
+</body>
+</html>
