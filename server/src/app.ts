@@ -73,7 +73,8 @@ export function createApp(opts: AppOptions) {
 
   app.post('/api/session', async (c) => {
     // Sessions cost per minute: only browsers (the extension or the website) may start one.
-    if (!c.req.header('origin')) return c.json({ error: { code: 'origin_required', message: 'Sessions are started from the DeafTalk extension or website.' } }, 403);
+    // Browsers send Origin on a POST, and Sec-Fetch-* headers on every request; scripts send neither.
+    if (!c.req.header('origin') && !c.req.header('sec-fetch-mode')) return c.json({ error: { code: 'origin_required', message: 'Sessions are started from the DeafTalk extension or website.' } }, 403);
     if (!sessionLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many sessions, wait a minute.' } }, 429);
     if (!sessionBudget.take('all')) return overBudget(c);
     let body: SessionOptions = {};
