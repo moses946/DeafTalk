@@ -59,6 +59,7 @@ p { margin: 0 0 14px; max-width: 64ch; }
 .btn-small { min-height: 36px; padding: 4px 14px; font-size: var(--s1); }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; margin: 24px 0 12px; }
 .fine { font-size: var(--s1); color: var(--ink-2); }
+.btn + .fine { margin-top: 12px; }
 
 /* Hero: the headline as closed captions */
 .hero { padding: 56px 0 64px; }
