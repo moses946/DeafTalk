@@ -195,6 +195,46 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     }
   });
 
+  it('an unsure sentence does not block the signer: signing again replaces it', async () => {
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    emit({ type: 'slr.transcript.done', text: 'Can I ask you a question?', confidence: 0.45 });
+    expect(c.snap.turn).toBe('reviewing'); // held: IRIS 5 was unsure
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    expect(c.snap.turn).toBe('signing');
+    expect(c.snap.review).toBe('');
+    expect(c.snap.message?.text).toMatch(/Not spoken: “Can I ask you a question\?”/);
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    emit({ type: 'slr.transcript.done', text: 'Can we go back to the last slide?', confidence: 0.97 });
+    await tick();
+    expect(spoken).toEqual(['Can we go back to the last slide?']);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('a sentence the signer asked to check, or a correction, still waits when they sign again', async () => {
+    for (const s of [{ ...hf, reviewBeforeSpeaking: true }, hf]) {
+      const { c, emit } = setup(s);
+      await c.connect();
+      if (s.reviewBeforeSpeaking) {
+        emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+        emit({ type: 'slr.transcript.done', text: 'Hello there.', confidence: 0.95 });
+      } else {
+        emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+        emit({ type: 'slr.transcript.done', text: 'Hello there.', confidence: 0.95 });
+        await tick();
+        c.correct(c.snap.spoken[0].id);
+      }
+      expect(c.snap.turn).toBe('reviewing');
+      emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+      emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+      emit({ type: 'slr.transcript.delta', segments: [{ text: 'More', status: 'tentative' }] });
+      expect(c.snap.turn).toBe('reviewing');
+      expect(c.snap.review).toBe('Hello there.');
+    }
+  });
+
   it('queues back-to-back sentences and speaks them in order', async () => {
     let release!: () => void;
     const { c, spoken, emit } = setup(hf);

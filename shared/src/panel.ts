@@ -228,10 +228,8 @@ export class Panel {
     // "Spoken to the meeting" is obvious from the line itself; show only info and errors.
     const msg = s.message && s.message.kind !== 'success' ? s.message : null;
     $.message.hidden = !msg;
-    if (msg) {
-      $.message.dataset.kind = msg.kind;
-      $.message.textContent = msg.text;
-    }
+    $.message.dataset.kind = msg?.kind ?? '';
+    $.message.textContent = msg?.text ?? '';
     if (s.message && s.message !== prev?.message) $.srStatus.textContent = s.message.text;
   }
 

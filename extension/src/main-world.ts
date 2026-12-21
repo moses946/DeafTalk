@@ -17,7 +17,7 @@ import { TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBr
 
 declare global {
   interface Window {
-    __deaftalk?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; text?: string; error?: string }[] };
+    __deaftalk?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; state?: string; text?: string; error?: string }[] };
   }
 }
 
@@ -219,7 +219,7 @@ declare global {
         ...h,
         onEvent: (e) => {
           const ev = (state.events ??= []);
-          ev.push({ t: Date.now(), type: e.type, text: typeof e.text === 'string' ? e.text.slice(0, 80) : undefined, error: e.error?.message });
+          ev.push({ t: Date.now(), type: e.type, state: typeof e.state === 'string' ? e.state : undefined, text: typeof e.text === 'string' ? e.text.slice(0, 80) : undefined, error: e.error?.message });
           if (ev.length > 60) ev.shift();
           if (e.type === 'error') console.warn('[DeafTalk] Sign-Speak error:', e.error);
           h.onEvent(e);

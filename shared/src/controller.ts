@@ -512,6 +512,24 @@ export class Controller {
     this.signTimes = { start: 0, end: 0 };
   }
 
+  /**
+   * Hands-free, a sentence held only because IRIS 5 was unsure must not block the signer:
+   * signing again replaces it (they are usually re-signing it). Held sentences the signer
+   * asked to check, corrections and sample lines still wait.
+   */
+  private dropUnsureDraft(): boolean {
+    const s = this.snap;
+    if (s.turn !== 'reviewing' || !this.handsFreeActive || this.settings.reviewBeforeSpeaking || s.correcting || s.sampleText) return false;
+    this.set({
+      turn: 'ready',
+      review: '',
+      signing: [],
+      confidence: null,
+      message: { kind: 'info', text: `Not spoken: “${s.review}” (IRIS 5 was unsure, and you signed again).` },
+    });
+    return true;
+  }
+
   private onEvent(e: SignSpeakEvent) {
     // Signing and meeting speech keep the session alive (see checkLimits).
     if (/^(slr|asr)\.transcript\.|activity$|^slg\.render\.started$/.test(e.type ?? '')) this.lastActivity = this.now();
@@ -522,8 +540,9 @@ export class Controller {
         if (signing && !this.snap.signerActive) this.signTimes = { start: this.now(), end: 0 };
         if (!signing && this.snap.signerActive) this.signTimes.end = this.now();
         this.set({ signerActive: signing });
+        const dropped = signing && this.dropUnsureDraft();
         if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
-          this.set({ turn: 'signing', signing: [], confidence: null, message: null });
+          this.set({ turn: 'signing', signing: [], confidence: null, message: dropped ? this.snap.message : null });
           this.chunker.reset();
           void this.announceIfNeeded();
         }
@@ -531,6 +550,7 @@ export class Controller {
       }
       case 'slr.transcript.delta': {
         if (this.snap.turn !== 'signing') {
+          this.dropUnsureDraft();
           // Hands-free: sign activity detection started recognition by itself.
           if (this.handsFreeActive && this.snap.turn === 'ready') {
             this.set({ turn: 'signing' });

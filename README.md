@@ -337,10 +337,11 @@ npm run build                                  # dist/extension and dist/web-dem
 SIGN_SPEAK_API_KEY=s8k_sk_... npm start        # http://localhost:8787 (web demo + API)
 npm test                                       # unit tests (fake Sign-Speak API)
 npm run e2e                                    # Chromium end-to-end tests (server must be running)
+npm run smoke                                  # all end-to-end tests + real IRIS 5, against the hosted server
 npm run pack                                   # deaftalk-extension.zip
 ```
 
-**Unit tests** (Vitest, 54) cover:
+**Unit tests** (Vitest, 57) cover:
 - server routes, origins, rate limits and error mapping
 - session config
 - the controller's sign and listen flows
@@ -353,12 +354,11 @@ npm run pack                                   # deaftalk-extension.zip
   - the hand goes up and down, and the chat line is posted
   - captions and the avatar work
   - zero axe-core violations
-- **`IRIS_CAM=clip.y4m`** adds a test with a fake camera and **real IRIS 5**: camera → text → speech into the mic.
+- **`IRIS_CAM=clip.y4m`** adds two tests with a fake camera and **real IRIS 5**: push-to-sign (camera → text → review → speech into the mic), and hands-free on the shipped default settings, where nobody presses anything and Sign Activity Detection alone must start and finish the sentence.
+- **`npm run smoke`** needs no human and no local key: it builds the fake camera from the sample signer clip (framed by rest pauses with the hands out of frame), then runs every end-to-end test against the hosted server. Measured on 21 Dec 2026, hands-free: Sign Activity Detection reported the stop about 1.3 s after the hands dropped, IRIS 5 View's text came 0.3–1.8 s later, and the ElevenLabs voice was ready about 0.56 s after that. Signing stop to speech: about 2.2–3.7 s. IRIS 5's reading of the 2.85 s avatar clip varies between runs, so the tests check the pipeline, not its exact words.
 - The **web demo** test checks real IRIS 5 output (with `EXPECT_IRIS=1`), that audio actually played, and zero axe-core violations on the whole page.
 
 **Recognition check:** `node scripts/iris-check.mjs clip.mp4 --expect "what was signed"` prints the transcript, confidence, time and word overlap.
-
-**Realtime spike:** `node scripts/spike/run-spike.mjs cam.y4m mic.wav` runs one live session in headless Chromium and reports latencies.
 
 CI (GitHub Actions) runs the type checks, unit tests, build and packaging on every push.
 
