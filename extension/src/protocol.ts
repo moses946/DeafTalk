@@ -13,8 +13,8 @@ export interface ExtSettings {
   announce: boolean;
   reviewBeforeSpeaking: boolean;
   handsFree: boolean;
-  /** Speak locked words in chunks while still signing (needs review off). */
-  speakWhileSigning: boolean;
+  /** Speak locked words in chunks while still signing (needs review off). Costs accuracy. */
+  speakEarly: boolean;
   includeMic: boolean;
   /** Also play DeafTalk's voice on this computer (for testing alone; use headphones). */
   monitorOwnVoice: boolean;
@@ -33,15 +33,26 @@ export const DEFAULT_SETTINGS: ExtSettings = {
   announce: false,
   reviewBeforeSpeaking: false,
   handsFree: true,
-  speakWhileSigning: true,
+  speakEarly: false,
   includeMic: false,
   monitorOwnVoice: false,
   captionSize: 24,
-  model: 'iris.5.glance',
+  model: 'iris.5.view',
   avatar: 'v2-subject-2',
   autoSlg: 'detect',
   sampleMode: false,
 };
+
+/**
+ * Stored settings over the defaults. Settings saved before whole-sentence recognition
+ * (they have `speakWhileSigning`, not `speakEarly`) move from Glance, the old default, to View.
+ */
+export function withDefaults(stored: Record<string, unknown>): ExtSettings {
+  const s = { ...DEFAULT_SETTINGS, ...(stored as Partial<ExtSettings>) };
+  if ('speakWhileSigning' in stored && !('speakEarly' in stored) && s.model === 'iris.5.glance') s.model = 'iris.5.view';
+  delete (s as Record<string, unknown>).speakWhileSigning;
+  return s;
+}
 
 export interface FetchRequest {
   url: string;

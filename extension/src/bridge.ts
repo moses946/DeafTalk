@@ -4,7 +4,7 @@
  * out of reach of the page's Content Security Policy (the background worker does the
  * fetching, and only for allowlisted URLs).
  */
-import { DEFAULT_SETTINGS, TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBridge, type ToPage, type Body } from './protocol.ts';
+import { DEFAULT_SETTINGS, TAG, withDefaults, type ExtSettings, type FetchRequest, type FetchResponse, type ToBridge, type ToPage, type Body } from './protocol.ts';
 
 let settings: ExtSettings = DEFAULT_SETTINGS;
 
@@ -14,7 +14,7 @@ function post(msg: Body<ToPage>) {
 
 async function load() {
   const stored = (await chrome.storage.sync.get(null)) as Partial<ExtSettings>;
-  settings = { ...DEFAULT_SETTINGS, ...stored };
+  settings = withDefaults(stored);
   post({ kind: 'settings', settings });
 }
 

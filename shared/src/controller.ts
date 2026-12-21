@@ -349,9 +349,9 @@ export class Controller {
     });
   }
 
-  /** Speak locked words while signing: on by default, off when every sentence is reviewed. */
+  /** Speak locked words while signing: only when asked for, and never when every sentence is reviewed. */
   private get chunking() {
-    return (this.settings.speakWhileSigning ?? true) && !this.settings.reviewBeforeSpeaking && !this.snap.clipMode && !this.snap.sampleText;
+    return (this.settings.speakWhileSigning ?? false) && !this.settings.reviewBeforeSpeaking && !this.snap.clipMode && !this.snap.sampleText;
   }
 
   /** Add a line to chat and to the "Said to the meeting" list. */
@@ -497,6 +497,21 @@ export class Controller {
     });
   }
 
+  /** When sign activity detection last saw signing start and stop. */
+  private signTimes = { start: 0, end: 0 };
+
+  /** One console line per sentence, to measure the real delay: e.g. "text 2.1 s after you stopped". */
+  private logTiming(text: string, e: SignSpeakEvent) {
+    const { start, end } = this.signTimes;
+    if (!start) return;
+    const now = this.now();
+    const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+    const parts = [`signed for ${s((end || now) - start)}`, end ? `text ${s(now - end)} after you stopped` : 'text before signing stopped'];
+    if (typeof e.confidence === 'number') parts.push(`confidence ${e.confidence.toFixed(2)}`);
+    console.info(`[DeafTalk signing] ${parts.join(', ')}: "${text}" (${e.model ?? 'model?'})`);
+    this.signTimes = { start: 0, end: 0 };
+  }
+
   private onEvent(e: SignSpeakEvent) {
     // Signing and meeting speech keep the session alive (see checkLimits).
     if (/^(slr|asr)\.transcript\.|activity$|^slg\.render\.started$/.test(e.type ?? '')) this.lastActivity = this.now();
@@ -504,6 +519,8 @@ export class Controller {
       case 'sign_activity_detection.activity':
       case 'hotsign.activity': {
         const signing = e.state === 'signing';
+        if (signing && !this.snap.signerActive) this.signTimes = { start: this.now(), end: 0 };
+        if (!signing && this.snap.signerActive) this.signTimes.end = this.now();
         this.set({ signerActive: signing });
         if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
           this.set({ turn: 'signing', signing: [], confidence: null, message: null });
@@ -537,6 +554,7 @@ export class Controller {
         const manual = this.awaitingDone;
         this.awaitingDone = false;
         const text = String(e.text ?? '').trim();
+        this.logTiming(text, e);
         if (this.chunker.spokenWords) {
           // Part of this sentence is already out: say the rest now, no review (Correct still works).
           const rest = text ? this.chunker.remainder(text) : '';

@@ -6,7 +6,7 @@ Record two Chrome windows in one real Meet call: the Deaf signer's (DeafTalk ins
 |---|---|---|
 | 0:00–0:20 | The signer in a Meet call, typing in chat while others talk over them | "Most meetings never get an interpreter. Deaf signers end up typing while the conversation moves on." |
 | 0:20–0:35 | Click the DeafTalk icon once; it shows ON and the panel appears | "DeafTalk lives inside Google Meet. One click, no booking. Hearing colleagues install nothing." |
-| 0:35–1:15 | Sign a sentence hands-free; words lock in grey then bold; the colleague's window hears it; the chat shows the line | "IRIS 5 reads ASL live. DeafTalk speaks it into the call through the signer's own mic, even before the sentence ends." |
+| 0:35–1:15 | Sign a sentence hands-free; the live preview fills in; the colleague's window hears it; the chat shows the line | "IRIS 5 reads ASL live. DeafTalk speaks it into the call through the signer's own mic about two seconds after they stop." |
 | 1:15–1:50 | The colleague answers; the avatar signs it with the line under it | "Sign-Speak's avatar signs everything said in the meeting, live." |
 | 1:50–2:10 | Correct a line: one click, edit, say the correction | "Recognition can be wrong, so any line can be corrected in one click." |
 | 2:10–2:35 | Architecture card: one realtime session (IRIS 5 + speech recognition + avatar), tab capture, the key on the server | "One Sign-Speak realtime session does all three jobs." |

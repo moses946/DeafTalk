@@ -157,7 +157,7 @@ declare global {
     reviewBeforeSpeaking: s.reviewBeforeSpeaking,
     handsFree: s.handsFree,
     autoSlg: s.autoSlg,
-    speakWhileSigning: s.speakWhileSigning,
+    speakWhileSigning: s.speakEarly,
   });
 
   // ---- platform for the controller ------------------------------------------------------
@@ -242,7 +242,7 @@ declare global {
       return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
     },
     async mint(): Promise<MintedSession> {
-      const r = await api('/api/session', { model: settings?.model, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });
+      const r = await api('/api/session', { model: settings?.model, continuous: !!settings?.speakEarly && !settings?.reviewBeforeSpeaking, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });
       if (!r.ok) throw new Error(errorOf(r));
       return JSON.parse(r.text!);
     },

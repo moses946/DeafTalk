@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, type ExtSettings } from './protocol.ts';
+import { DEFAULT_SETTINGS, withDefaults, type ExtSettings } from './protocol.ts';
 
 const form = document.getElementById('form') as HTMLFormElement;
 const status = document.getElementById('status')!;
@@ -6,7 +6,7 @@ const out = document.getElementById('captionSizeOut')!;
 const field = (k: keyof ExtSettings) => form.elements.namedItem(k) as HTMLInputElement | HTMLSelectElement;
 
 async function load() {
-  const s = { ...DEFAULT_SETTINGS, ...((await chrome.storage.sync.get(null)) as Partial<ExtSettings>) };
+  const s = withDefaults(await chrome.storage.sync.get(null));
   for (const [k, v] of Object.entries(s)) {
     const el = field(k as keyof ExtSettings);
     if (!el) continue;
@@ -55,7 +55,7 @@ form.addEventListener('submit', async (e) => {
     announce: (field('announce') as HTMLInputElement).checked,
     reviewBeforeSpeaking: (field('reviewBeforeSpeaking') as HTMLInputElement).checked,
     handsFree: (field('handsFree') as HTMLInputElement).checked,
-    speakWhileSigning: (field('speakWhileSigning') as HTMLInputElement).checked,
+    speakEarly: (field('speakEarly') as HTMLInputElement).checked,
     includeMic: (field('includeMic') as HTMLInputElement).checked,
     monitorOwnVoice: (field('monitorOwnVoice') as HTMLInputElement).checked,
     sampleMode: (field('sampleMode') as HTMLInputElement).checked,

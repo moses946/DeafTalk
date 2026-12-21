@@ -22,8 +22,8 @@ Hearing colleagues install nothing and change nothing. It is not a replacement f
 All of it is new. The first commit is 19 Dec 2026, after API access opened; everything was built in the Submission Period on the Sign-Speak API:
 - the Chrome extension for Google Meet: panel, mic injection, Meet helpers
 - one realtime Sign-Speak session per user carrying IRIS 5 recognition, speech recognition and the live avatar
-- hands-free signing with Sign Activity Detection and eager locking
-- "speak while I sign": locked IRIS 5 words are spoken before the sentence ends
+- hands-free signing with Sign Activity Detection
+- "speak while I sign" (optional): locked IRIS 5 words are spoken before the sentence ends
 - meeting audio from the toolbar icon (tabCapture in an offscreen document)
 - the speech-to-sign relay, review and one-click correction
 - clip-mode fallback using IRIS 5 REST translations
@@ -42,7 +42,7 @@ Prior work, disclosed: the tab-capture pattern follows my earlier Signvrse meeti
 IRIS 5 is the core: it turns the signer's camera into English, live.
 
 One realtime WebRTC session per user (POST /v1/realtime/client_secrets on our server, then POST /v1/realtime/calls from the browser) carries all three modalities:
-- slr: IRIS 5 Glance final with Glimpse interim, continuous mode, eagerness "eager", and Sign Activity Detection with autotrigger, so signing starts and stops recognition hands-free. Locked words are spoken early.
+- slr: IRIS 5 View final on whole sentences with a Glimpse live preview, and Sign Activity Detection with autotrigger, so signing starts and stops recognition hands-free. Continuous mode (balanced) is used only when "speak while I sign" is on.
 - asr: asr.1 on the meeting's audio, captured from the Meet tab.
 - slg: slg.3.md live avatar; each finished meeting sentence is sent with slg.render.
 

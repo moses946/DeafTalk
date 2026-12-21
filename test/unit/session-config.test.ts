@@ -2,20 +2,29 @@ import { describe, expect, it } from 'vitest';
 import { attentionLine, buildSession, cleanName, speakingLine } from '../../shared/src/session-config.ts';
 
 describe('buildSession', () => {
-  it('defaults to hands-free: glance, glimpse interim, all three modalities, sign activity detection', () => {
+  it('defaults to hands-free whole sentences: view, glimpse preview, all three modalities, sign activity detection', () => {
     const { session, beta } = buildSession();
     expect(session.modalities).toEqual(['slr', 'asr', 'slg']);
-    expect(session.slr.model).toBe('iris.5.glance');
-    expect(session.slr.interim.model).toBe('iris.5.glimpse');
+    expect(session.slr.model).toBe('iris.5.view');
+    expect(session.slr.interim).toEqual({ model: 'iris.5.glimpse', rate_hz: 4 });
+    expect(session.slr.continuous).toBe(false);
+    expect(session.slr.eagerness).toBeUndefined();
     expect(session.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });
-    expect(beta).toBe('slr-continuous, sign-activity-detection');
+    expect(beta).toBe('sign-activity-detection');
     expect(session.slg).toMatchObject({ model: 'slg.3.md', background: 'solid', discourse_management: true });
   });
 
   it('push-to-sign when hands-free is turned off', () => {
     const { session, beta } = buildSession({ handsFree: false });
     expect(session.slr.sign_activity_detection).toBeUndefined();
-    expect(beta).toBe('slr-continuous');
+    expect(beta).toBe('');
+  });
+
+  it('locks words early only when asked, at the model\'s own pace', () => {
+    const { session, beta } = buildSession({ continuous: true });
+    expect(session.slr.continuous).toBe(true);
+    expect(session.slr.eagerness).toBe('balanced');
+    expect(beta).toBe('slr-continuous, sign-activity-detection');
   });
 
   it('uses the original backdrop for avatars that cannot take a solid one', () => {

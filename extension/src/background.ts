@@ -4,7 +4,7 @@
  * settings page, only fetches URLs on the allowlist, and runs the meeting-audio capture
  * (toolbar icon -> chrome.tabCapture -> offscreen document -> the Meet tab).
  */
-import { DEFAULT_SETTINGS, fetchAllowed, type ExtSettings, type FetchRequest, type FetchResponse } from './protocol.ts';
+import { fetchAllowed, withDefaults, type ExtSettings, type FetchRequest, type FetchResponse } from './protocol.ts';
 
 chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') void chrome.runtime.openOptionsPage();
@@ -85,7 +85,7 @@ function toBase64(buf: ArrayBuffer): string {
 }
 
 async function doFetch(req: FetchRequest): Promise<FetchResponse & { dataBase64?: string }> {
-  const settings = { ...DEFAULT_SETTINGS, ...((await chrome.storage.sync.get(null)) as Partial<ExtSettings>) };
+  const settings = withDefaults(await chrome.storage.sync.get(null));
   if (!fetchAllowed(req.url, settings.serverUrl)) return { ok: false, status: 0, headers: {}, error: 'blocked_url' };
   try {
     const body = req.bodyBase64 ? Uint8Array.from(atob(req.bodyBase64), (c) => c.charCodeAt(0)) : req.body;

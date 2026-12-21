@@ -165,7 +165,7 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
   });
 
   it('speak while signing: locked words go out in chunks, the rest at the end, one chat line', async () => {
-    const { c, spoken, chat, emit } = setup(hf);
+    const { c, spoken, chat, emit } = setup({ ...hf, speakWhileSigning: true });
     await c.connect();
     emit({ type: 'sign_activity_detection.activity', state: 'signing' });
     emit({ type: 'slr.transcript.delta', segments: [{ text: 'I think we', status: 'final' }, { text: 'should', status: 'tentative' }] });
@@ -184,8 +184,8 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     expect(c.snap.turn).toBe('ready');
   });
 
-  it('speak while signing is off when review is on, and when the setting is off', async () => {
-    for (const s of [{ ...hf, reviewBeforeSpeaking: true }, { ...hf, speakWhileSigning: false }]) {
+  it('speak while signing is off by default, when review is on, and when the setting is off', async () => {
+    for (const s of [{ ...hf, speakWhileSigning: true, reviewBeforeSpeaking: true }, { ...hf, speakWhileSigning: false }, hf]) {
       const { c, spoken, emit } = setup(s);
       await c.connect();
       emit({ type: 'sign_activity_detection.activity', state: 'signing' });

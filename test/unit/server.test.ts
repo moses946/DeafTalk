@@ -32,7 +32,7 @@ describe('POST /api/session', () => {
     expect(JSON.stringify(json)).not.toContain('s8k_sk_');
     const call = fake.calls[0];
     expect(call.path).toBe('/realtime/client_secrets');
-    expect(call.headers['sign-speak-beta']).toBe('slr-continuous, sign-activity-detection');
+    expect(call.headers['sign-speak-beta']).toBe('sign-activity-detection');
     expect(call.body.session.modalities).toEqual(['slr', 'asr', 'slg']);
     expect(call.body.session.slr.model).toBe('iris.5.view');
     expect(call.body.session.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });
@@ -43,7 +43,7 @@ describe('POST /api/session', () => {
     const { post, fake } = setup();
     await post('/api/session', { model: 'some.other.model', avatar: '../x', background: 'red;' });
     const s = fake.calls[0].body.session;
-    expect(s.slr.model).toBe('iris.5.glance');
+    expect(s.slr.model).toBe('iris.5.view');
     expect(s.slg.avatar).toBe('v2-subject-2');
     expect(s.slg.background_color).toBe('#F3F2F1');
     // Hands-free (sign activity detection) is the default.

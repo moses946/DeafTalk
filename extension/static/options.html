@@ -30,15 +30,15 @@
         <div class="check"><input type="checkbox" id="announce" name="announce"><label for="announce">Announce me first (“James has something to say”), raise my hand, and play a chime. Off by default: your voice comes from your own Meet tile, so Meet already shows who is speaking.</label></div>
         <div class="check"><input type="checkbox" id="reviewBeforeSpeaking" name="reviewBeforeSpeaking"><label for="reviewBeforeSpeaking">Let me check each sentence before it is spoken. When off, DeafTalk still holds a sentence for you if IRIS 5 is unsure, and you can correct anything already said.</label></div>
         <div class="check"><input type="checkbox" id="handsFree" name="handsFree"><label for="handsFree">Hands-free: start and stop automatically when I sign toward the camera (Sign-Speak Sign Activity Detection)</label></div>
-        <div class="check"><input type="checkbox" id="speakWhileSigning" name="speakWhileSigning"><label for="speakWhileSigning">Speak while I sign: say my words a few at a time as IRIS 5 locks them in, instead of waiting for the end of the sentence. Faster for long sentences. Only works when “check each sentence” is off; you can still correct a line afterwards.</label></div>
+        <div class="check"><input type="checkbox" id="speakEarly" name="speakEarly"><label for="speakEarly">Speak while I sign: say my words a few at a time as IRIS 5 locks them in, instead of after each sentence. Only helps long sentences, and is less accurate, because IRIS 5 commits to words before it has seen the whole sentence. Only works when “check each sentence” is off.</label></div>
         <div class="check"><input type="checkbox" id="includeMic" name="includeMic"><label for="includeMic">Also send my real microphone sound</label></div>
         <div class="check"><input type="checkbox" id="monitorOwnVoice" name="monitorOwnVoice"><label for="monitorOwnVoice">Also play my DeafTalk voice on this computer. Normally only the other people in the meeting hear it; turn this on to test alone (headphones recommended).</label></div>
 
         <label for="model">Recognition model</label>
         <select id="model" name="model">
-          <option value="iris.5.glance">IRIS 5 Glance: fastest (about 2 seconds)</option>
-          <option value="iris.5.view">IRIS 5 View: balanced</option>
-          <option value="iris.5.gaze">IRIS 5 Gaze: most accurate (about 3.5 seconds)</option>
+          <option value="iris.5.view">IRIS 5 View: recommended (about 2.1 seconds after you stop)</option>
+          <option value="iris.5.glance">IRIS 5 Glance: slightly faster (about 1.9 seconds), slightly less accurate</option>
+          <option value="iris.5.gaze">IRIS 5 Gaze: slowest (about 3.4 seconds)</option>
         </select>
       </fieldset>
 

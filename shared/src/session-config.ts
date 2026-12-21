@@ -17,8 +17,14 @@ export const AVATARS = ['v2-subject-2', 'v2-subject-1', 'v2-subject-3', 'default
 export type AvatarId = (typeof AVATARS)[number];
 
 export interface SessionOptions {
-  /** Final recognition model. glance is the fastest one that allows sign activity detection. */
+  /** Final recognition model. view is the default: as fast as glance after you stop, and more accurate. */
   model?: string;
+  /**
+   * Lock words while the user is still signing (so they can be spoken early).
+   * Off by default: Sign-Speak measures it at about 3.3 s per word and 4% less accurate
+   * with glance, while the whole-sentence result arrives about 2 s after signing stops.
+   */
+  continuous?: boolean;
   /** Start and stop recognition automatically when the user starts or stops signing. */
   handsFree?: boolean;
   avatar?: string;
@@ -32,7 +38,7 @@ export interface RealtimeSessionConfig {
     model: SlrModel;
     /** Preview: lock phrases while the user is still signing. */
     continuous: boolean;
-    eagerness: 'eager' | 'balanced' | 'patient';
+    eagerness?: 'eager' | 'balanced' | 'patient';
     interim: { model: 'iris.5.glimpse'; rate_hz: number };
     sign_activity_detection?: { enabled: boolean; autotrigger: boolean };
   };
@@ -55,7 +61,8 @@ export function buildSession(opts: SessionOptions = {}): {
 } {
   const model: SlrModel = (SLR_MODELS as readonly string[]).includes(opts.model ?? '')
     ? (opts.model as SlrModel)
-    : 'iris.5.glance';
+    : 'iris.5.view';
+  const continuous = opts.continuous === true;
   const avatar: AvatarId = (AVATARS as readonly string[]).includes(opts.avatar ?? '')
     ? (opts.avatar as AvatarId)
     : 'v2-subject-2';
@@ -67,10 +74,12 @@ export function buildSession(opts: SessionOptions = {}): {
     modalities: ['slr', 'asr', 'slg'],
     slr: {
       model,
-      continuous: true,
-      // 'eager' locks words sooner after a pause: the fastest path to speech.
-      eagerness: 'eager',
-      interim: { model: 'iris.5.glimpse', rate_hz: 3 },
+      // Whole sentences by default: the final model sees all of the signing before it commits.
+      continuous,
+      // When words do lock early, keep the model's own pace: 'eager' locks sooner but corrects less.
+      ...(continuous ? { eagerness: 'balanced' as const } : {}),
+      // The live preview of the words, from the light model, 4 times a second.
+      interim: { model: 'iris.5.glimpse', rate_hz: 4 },
       ...(handsFree ? { sign_activity_detection: { enabled: true, autotrigger: true } } : {}),
     },
     asr: { model: 'asr.1' },
@@ -84,7 +93,7 @@ export function buildSession(opts: SessionOptions = {}): {
       discourse_management: true,
     },
   };
-  const beta = handsFree ? 'slr-continuous, sign-activity-detection' : 'slr-continuous';
+  const beta = [continuous && 'slr-continuous', handsFree && 'sign-activity-detection'].filter(Boolean).join(', ');
   return { session, beta };
 }
 

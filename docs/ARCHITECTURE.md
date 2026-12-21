@@ -53,7 +53,7 @@ flowchart LR
 
 ## Design decisions
 
-- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Locked words are spoken in chunks as you sign; unsure words stop the flow and wait for review, and any line can be corrected in one click. Review before speaking is a setting.
+- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Each sentence is spoken as soon as IRIS 5 finishes it; unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
 - **Attribution:** every spoken line starts with “<name>, via ASL:”, so nobody mistakes the synthetic voice for the person's own, or for an interpreter.
 - **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's two routes and Sign-Speak's call endpoints).
