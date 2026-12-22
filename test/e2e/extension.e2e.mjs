@@ -15,12 +15,15 @@ import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const EXT = resolve('dist/extension');
+// CHROMIUM_PATH: use an installed Chromium instead of the one Playwright downloads.
+const EXE = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
 const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
 const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
 
 async function launch(settings = {}) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
+    ...EXE,
     channel: 'chromium', // the full headless browser, which can load extensions
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
@@ -44,6 +47,7 @@ async function launch(settings = {}) {
         reviewBeforeSpeaking: true,
         handsFree: false,
         includeMic: false,
+        consented: true,
         ...extra,
       }),
     [SERVER, settings],
@@ -106,7 +110,7 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
 
     const loud = maxRms(await page.evaluate(() => window.__levels), tSign);
     // Posting to chat runs alongside speech (opening Meet's chat panel takes a moment).
-    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:James (via ASL)')), null, { timeout: 5000 }).catch(() => {});
     const meetLog = await page.evaluate(() => window.__meetLog);
     console.log({ quiet, loud, meetLog });
     assert.ok(loud > 0.02 && loud > quiet * 4, `speech should leave the mic track (quiet ${quiet}, loud ${loud})`);
@@ -153,7 +157,7 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('Can we go back to the last slide?'));
     await panel(page).getByText('Signing detected').waitFor({ timeout: 5000 });
     await panel(page).locator('.dt-spoken li', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 20_000 });
-    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:James (via ASL)')), null, { timeout: 5000 });
     // Real mic is not in the mix (includeMic off), so DeafTalk keeps Meet's mic open after speaking:
     // the next line starts without an unmute delay and its first words are not clipped.
     await page.waitForTimeout(1500);
@@ -171,12 +175,62 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
   }
 });
 
+// First use, on the shipped defaults: consent, the notice to the meeting, and stopping a sentence.
+test('first use: asks for consent, tells the meeting, and Esc stops a sentence before it is spoken', { timeout: 120_000 }, async () => {
+  const ctx = await launch({ announce: undefined, reviewBeforeSpeaking: undefined, handsFree: undefined, consented: false });
+  try {
+    const page = await ctx.newPage();
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    const agree = panel(page).getByRole('button', { name: 'I agree, start' });
+    await agree.waitFor();
+    assert.ok(!(await page.evaluate(() => window.__meetLog)).some((e) => e.startsWith('chat:')), 'nothing happens before agreeing');
+    // axe on the consent step
+    await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
+    const axe = () =>
+      page.evaluate(async () => {
+        const r = await window.axe.run(document.querySelector('deaftalk-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+        return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(' ')}`);
+      });
+    assert.deepEqual(await axe(), []);
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'consent.png') });
+    await agree.click();
+    await panel(page).getByText('Listening for signing').waitFor({ timeout: 10_000 });
+    await page.waitForFunction(() => window.__meetLog.some((e) => /^chat:James is using DeafTalk.*Sign-Speak/.test(e)), null, { timeout: 10_000 });
+    assert.ok(await page.evaluate(() => document.fonts.check("16px 'Atkinson Hyperlegible'") && [...document.fonts].some((f) => f.family.includes('Atkinson') && f.status === 'loaded')), 'the bundled font is loaded');
+
+    // Stopped sentence: nothing is spoken and nothing reaches the chat.
+    await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('This one is wrong.'));
+    await panel(page).getByRole('button', { name: 'Stop (Esc)' }).waitFor({ timeout: 15_000 });
+    const t0 = await page.evaluate(() => performance.now());
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'pending.png') });
+    await page.keyboard.press('Escape');
+    await panel(page).locator('.dt-message', { hasText: 'Not spoken: “This one is wrong.”' }).waitFor({ timeout: 5000 });
+    await page.waitForTimeout(3500);
+    assert.ok(maxRms(await page.evaluate(() => window.__levels), t0) < 0.005, 'the stopped sentence is silent');
+
+    // The next sentence is spoken as usual.
+    await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('This one is right.'));
+    await panel(page).locator('.dt-spoken li', { hasText: 'This one is right.' }).waitFor({ timeout: 25_000 });
+    await page.waitForFunction(() => window.__meetLog.includes('chat:James (via ASL): This one is right.'), null, { timeout: 5000 });
+    const log = await page.evaluate(() => window.__meetLog);
+    assert.ok(!log.some((e) => e.includes('This one is wrong')), 'the stopped sentence never reached the chat');
+    assert.equal(log.filter((e) => e.includes('is using DeafTalk')).length, 1, 'one notice');
+    const stored = await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.sync.get('consented'));
+    assert.equal(stored.consented, true, 'the answer is remembered');
+  } finally {
+    await ctx.close();
+  }
+});
+
 // Real recognition through the extension: a fake camera plays an ASL clip (IRIS_CAM, a .y4m),
 // sample mode is off, and IRIS 5 must read it. Where the live session can't connect (as in a
 // sandbox), this also proves the automatic fallback to clip mode.
 test('extension with a real IRIS 5 call: camera clip -> text -> speech into the mic', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
+    ...EXE,
     channel: 'chromium',
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
@@ -192,7 +246,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
     await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
     let [sw] = ctx.serviceWorkers();
     sw ??= await ctx.waitForEvent('serviceworker');
-    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false, reviewBeforeSpeaking: true, handsFree: false }), SERVER);
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false, reviewBeforeSpeaking: true, handsFree: false, consented: true }), SERVER);
     for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && console.log('[page]', m.text()));
@@ -241,6 +295,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
 test('extension hands-free with real IRIS 5 (default settings): signing -> spoken, with measured delay', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
+    ...EXE,
     channel: 'chromium',
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
@@ -257,8 +312,8 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
     let [sw] = ctx.serviceWorkers();
     sw ??= await ctx.waitForEvent('serviceworker');
-    // Only the name and server: every other setting is the shipped default.
-    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server }), SERVER);
+    // Only the name, server and privacy answer: every other setting is the shipped default.
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, consented: true }), SERVER);
     for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
     const page = await ctx.newPage();
     page.on('console', (m) => {

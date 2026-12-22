@@ -60,6 +60,9 @@ export class Panel {
   private wire() {
     const { $, c } = this;
     $.connect.addEventListener('click', () => void c.connect());
+    $.agree.addEventListener('click', () => void c.answerConsent(true));
+    $.decline.addEventListener('click', () => void c.answerConsent(false));
+    $.stop.addEventListener('click', () => c.cancelPending());
     $.hearBtn.addEventListener('click', () => void c.hearMeeting());
     $.sign.addEventListener('click', () => this.toggleSign());
     $.speak.addEventListener('click', () => void c.submit(($.review as HTMLTextAreaElement).value));
@@ -97,6 +100,13 @@ export class Panel {
     window.addEventListener(
       'keydown',
       (e) => {
+        // Esc stops the sentence about to be spoken, wherever the focus is in Meet.
+        if (e.key === 'Escape' && this.c.snap.pending) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.c.cancelPending();
+          return;
+        }
         if (hotkey(e)) {
           e.preventDefault();
           e.stopPropagation();
@@ -141,7 +151,7 @@ export class Panel {
     }
     $.avatarEmpty.hidden = !!(s.avatar || s.avatarClip);
     $.avatarEmpty.textContent =
-      s.turn === 'waiting' ? 'Waiting for a free interpreter slot…' : s.turn === 'connecting' ? 'Connecting…' : 'The signing avatar appears here.';
+      s.turn === 'waiting' ? `All live sessions are in use${s.queuePosition ? `. You are number ${s.queuePosition} in line` : ''}. DeafTalk starts by itself when one is free.` : s.turn === 'connecting' ? 'Connecting…' : 'The signing avatar appears here.';
     // The caption under the avatar: what it is signing now, else what is being said, else the last line.
     const caption = s.avatarText || s.liveCaption || s.captions[s.captions.length - 1] || '';
     $.caption.hidden = !caption;
@@ -154,7 +164,9 @@ export class Panel {
     $.hear.hidden = !s.canHearMeeting || s.hearingMeeting || !live || !!caption;
 
     // ---- Part 2: you. What is being said for you, and Correct. ----
-    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
+    $.consent.hidden = !s.askConsent;
+    if (s.askConsent && !prev?.askConsent) $.agree.focus();
+    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error') || s.askConsent;
     $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start DeafTalk';
     $.you.hidden = !live;
 
@@ -186,6 +198,9 @@ export class Panel {
       );
       $.signingBox.scrollTop = $.signingBox.scrollHeight;
     }
+    $.pending.hidden = !s.pending;
+    $.pendingText.textContent = s.pending;
+    if (s.pending && s.pending !== prev?.pending) $.srStatus.textContent = `About to say: ${s.pending}. Press Escape to stop it.`;
     $.speakingNow.hidden = !s.nowSpeaking || signing || reviewing;
     $.speakingText.textContent = s.nowSpeaking;
     const last = s.spoken[s.spoken.length - 1];
@@ -198,7 +213,7 @@ export class Panel {
           : '',
       );
     }
-    $.idle.hidden = !!last || !!s.nowSpeaking || signing || reviewing;
+    $.idle.hidden = !!last || !!s.nowSpeaking || !!s.pending || signing || reviewing;
     $.idle.textContent = s.handsFree ? 'Sign toward the camera; your words are spoken here.' : 'Press Sign (or Alt+S), sign, then Done.';
 
     // Review (only when you asked to check, IRIS 5 is unsure, or you press Correct).
@@ -281,6 +296,19 @@ const TEMPLATE = /* html */ `
         <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the DeafTalk icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
       </section>
 
+      <section class="dt-consent" data-el="consent" aria-label="Before you start" hidden>
+        <p><strong>Before you start</strong></p>
+        <ul>
+          <li>Your camera and the meeting's sound go to Sign-Speak while DeafTalk is on. Your words go to a voice service (ElevenLabs or Sign-Speak).</li>
+          <li>An AI turns your signing into English and says it as you. It can be wrong. Each sentence is shown first, and Esc stops it.</li>
+          <li>One chat line tells the meeting that DeafTalk is on.</li>
+        </ul>
+        <div class="dt-actions">
+          <button class="dt-btn dt-btn-primary" data-el="agree" type="button">I agree, start</button>
+          <button class="dt-btn" data-el="decline" type="button">Not now</button>
+        </div>
+      </section>
+
       <div data-el="connectRow" class="dt-actions">
         <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start DeafTalk</button>
       </div>
@@ -296,6 +324,10 @@ const TEMPLATE = /* html */ `
         <div class="dt-alert" data-el="alert" role="status" hidden>📣 Telling the meeting you have something to say…</div>
         <div class="dt-line">
           <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
+          <div class="dt-pending" data-el="pending" hidden>
+            <p><span class="dt-pending-label">About to say</span> <span data-el="pendingText"></span></p>
+            <button class="dt-btn" data-el="stop" type="button" aria-keyshortcuts="Escape">Stop (Esc)</button>
+          </div>
           <p class="dt-speaking" data-el="speakingNow" hidden><span class="dt-speaking-icon" aria-hidden="true">🔊</span> <span data-el="speakingText"></span></p>
           <div class="dt-spoken" data-el="spokenBox" hidden aria-label="Last thing said to the meeting"><ol data-el="spokenList"></ol></div>
           <p class="dt-hint" data-el="idle"></p>

@@ -49,12 +49,12 @@ flowchart LR
 
 - **Meet Media API:** receive-only (it cannot put a voice into the call), every participant must be in Google's Developer Preview, and it shuts down on 15 Jan 2027.
 - **Meet add-ons:** can't access meeting audio or send audio, need a Workspace account, and need Google review before judges could install one.
-- **Extension:** hears the meeting through Meet's own peer connections and speaks through Meet's own microphone. Hearing colleagues install nothing.
+- **Extension:** hears the meeting by capturing the Meet tab's sound and speaks through Meet's own microphone. Hearing colleagues install nothing.
 
 ## Design decisions
 
-- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Each sentence is spoken as soon as IRIS 5 finishes it; unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
-- **Attribution:** every spoken line starts with “<name>, via ASL:”, so nobody mistakes the synthetic voice for the person's own, or for an interpreter.
+- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Each sentence is shown for 1.5 seconds before it is spoken, and Esc stops it (confidence alone does not catch dropped sentences); unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
+- **Attribution:** the chat line for every sentence says “<name> (via ASL): …”, and one chat line at the start tells the meeting that an AI speaks for the signer. The spoken words carry no prefix unless *Announce me first* is on.
 - **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's two routes and Sign-Speak's call endpoints).
 - **Graceful degradation:** each Meet helper (hand, chat, mute) fails quietly. The spoken announcement and the panel work without them.

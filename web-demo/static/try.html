@@ -23,7 +23,7 @@
 
     <fieldset class="mode">
       <legend>Choose how to try it</legend>
-      <div class="check"><input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample"><strong>Sample mode</strong>: no camera needed. A recorded sample signer stands in for your camera, and <strong>IRIS 5 really reads the clip</strong> (it takes about 20 seconds). The colleagues' lines are fixed; the avatar clips are real Sign-Speak output. Turn your sound on.</label></div>
+      <div class="check"><input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample"><strong>Sample mode</strong>: no camera needed. A clip signed by Sign-Speak's avatar (not a person) stands in for your camera, and <strong>IRIS 5 really reads it</strong>. Reading starts when you press Start and takes about 20 seconds. The colleagues' lines are fixed; the avatar clips are real Sign-Speak output. Turn your sound on.</label></div>
       <div class="check"><input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live"><strong>Live mode</strong>: sign to your own camera. IRIS 5 reads it live and the avatar signs the colleagues' words live. If your network blocks live video, DeafTalk switches to clip mode. Uses your camera; nothing is stored.</label></div>
       <div class="row">
         <label for="name">Your name</label>
@@ -69,7 +69,7 @@
       <h2 id="how-h">How it works</h2>
       <ol>
         <li>One <strong>Sign-Speak realtime session</strong> (WebRTC) carries your camera for <strong>IRIS 5</strong> sign recognition, the meeting's audio for speech recognition, and the <strong>live avatar</strong> back.</li>
-        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. When you stop, IRIS 5 reads the whole sentence and it is spoken <em>into your Meet microphone</em>. Sentences IRIS 5 is unsure of wait for you to check them.</li>
+        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. When you stop, IRIS 5 reads the whole sentence, the panel shows it for a moment so you can stop it (Esc), and it is spoken <em>into your Meet microphone</em>. Sentences IRIS 5 is unsure of wait for you to check them.</li>
         <li>Each sentence a colleague finishes is sent to the avatar, which signs it in the panel.</li>
         <li>The Sign-Speak key stays on the DeafTalk server, which only hands out one-session secrets.</li>
       </ol>

@@ -10,6 +10,7 @@ import { MicMixer, PcmTrack, RemoteAudioCollector } from '../../shared/src/audio
 import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
 import { Controller, type Engine, type EngineHandlers, type Platform } from '../../shared/src/controller.ts';
 import { MockEngine } from '../../shared/src/mock-engine.ts';
+import { loadFont } from '../../shared/src/font.ts';
 import { Panel } from '../../shared/src/panel.ts';
 import { RealtimeSession, type MintedSession } from '../../shared/src/realtime.ts';
 import * as meet from './meet-dom.ts';
@@ -158,6 +159,9 @@ declare global {
     handsFree: s.handsFree,
     autoSlg: s.autoSlg,
     speakWhileSigning: s.speakEarly,
+    cancelWindowMs: s.cancelWindowMs,
+    tellMeeting: s.tellMeeting,
+    consented: s.consented,
   });
 
   // ---- platform for the controller ------------------------------------------------------
@@ -308,7 +312,8 @@ declare global {
       chimeNext = true;
     },
     raiseHand: (up) => void meet.raiseHand(up),
-    postChat: (t) => void meet.postChat(t),
+    postChat: (t) => meet.postChat(t),
+    saveConsent: () => send({ kind: 'save-consent' }),
   };
 
   // ---- mount the panel when the user is in a call ---------------------------------------
@@ -321,6 +326,7 @@ declare global {
     void bridgeFetch({ url: `${s.serverUrl.replace(/\/$/, '')}/api/health`, method: 'GET', headers: {} });
     const controller = new Controller(platform, toControllerSettings(s));
     state.controller = controller;
+    void loadFont();
     new Panel(controller, document.body, {
       floating: true,
       captionSize: s.captionSize,

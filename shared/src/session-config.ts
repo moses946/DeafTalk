@@ -110,3 +110,8 @@ export function cleanName(name: string): string {
   const n = (name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);
   return n || 'A Deaf participant';
 }
+
+/** Posted once in the meeting's chat, so nobody's voice is processed without being told. */
+export function noticeLine(name: string): string {
+  return `${cleanName(name)} is using DeafTalk. An AI reads their signing and speaks it, and it can make mistakes. While it is on, this meeting's sound is sent to Sign-Speak to be captioned and signed for them. DeafTalk keeps no recording.`;
+}

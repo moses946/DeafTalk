@@ -13,7 +13,7 @@ Deaf people who sign are shut out of the place most work now happens: the video 
 DeafTalk is for Deaf and hard of hearing ASL users who work with hearing colleagues. It lives inside Google Meet, the tool they already use, and works in any meeting with no booking:
 - Sign to your camera, hands-free. IRIS 5 reads it and your words are spoken into the call through your own Meet microphone, in a natural voice, with your name in chat.
 - Everything hearing colleagues say is signed by a live Sign-Speak avatar, with the line shown under it.
-- Anything said can be corrected in one click.
+- Each sentence is shown before it is spoken and Esc stops it; anything said can be corrected in one click.
 
 Hearing colleagues install nothing and change nothing. It is not a replacement for a qualified interpreter; it is a voice for the meetings that never get one.
 
@@ -34,7 +34,7 @@ Prior work, disclosed: the tab-capture pattern follows my earlier Signvrse meeti
 ## Working prototype
 
 - **Website, with the download and illustrated install steps:** https://deaftalk-hbc0.onrender.com
-- **No install:** https://deaftalk-hbc0.onrender.com/try.html (Sample mode needs no camera; Live mode uses your camera with IRIS 5)
+- **No install:** https://deaftalk-hbc0.onrender.com/try.html (Sample mode needs no camera and uses a clip signed by Sign-Speak's avatar; Live mode uses your camera with IRIS 5)
 - **Extension:** download `deaftalk-extension.zip` from the website, unzip, `chrome://extensions` → Developer mode → Load unpacked. Join a Meet call and click the DeafTalk icon. Chrome or Edge 116+. No Sign-Speak key needed; free through 5 Jan 2027.
 
 ## How is Sign-Speak's technology integrated?
@@ -66,6 +66,6 @@ Where to check the Sign-Speak usage in the code:
 - shared/src/controller.ts and shared/src/chunker.ts: turning IRIS 5 events into speech
 - extension/src/: the Meet integration
 
-Our account's usage will show realtime sessions with slr+asr+slg and the two betas, plus translations and speech calls. 54 unit tests run with npm test.
+Our account's usage will show realtime sessions with slr+asr+slg and the two betas, plus translations and speech calls. 76 unit tests run with npm test.
 
 **Repository:** https://github.com/moses946/DeafTalk

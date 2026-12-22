@@ -490,3 +490,90 @@ describe('Controller session limits (cost and live-slot protection)', () => {
     expect(stopped()).toBe(1);
   });
 });
+
+describe('Controller: stop window, meeting notice, consent', () => {
+  const hf = { handsFree: true, reviewBeforeSpeaking: false, announce: false, cancelWindowMs: 40 } as const;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const done = (text: string) => ({ type: 'slr.transcript.done', text, confidence: 0.9 });
+
+  it('shows an unreviewed sentence before speaking it', async () => {
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    emit(done('Hello everyone.'));
+    await wait(5);
+    expect(c.snap.pending).toBe('Hello everyone.');
+    expect(spoken).toEqual([]);
+    await wait(80);
+    expect(spoken).toEqual(['Hello everyone.']);
+    expect(c.snap.pending).toBe('');
+  });
+
+  it('a stopped sentence never reaches the voice or the chat, and the next one still does', async () => {
+    const { c, spoken, chat, emit } = setup(hf);
+    await c.connect();
+    emit(done('Wrong sentence.'));
+    emit(done('Right sentence.'));
+    await wait(5);
+    c.cancelPending();
+    expect(c.snap.pending).toBe('Right sentence.');
+    await wait(120);
+    expect(spoken).toEqual(['Right sentence.']);
+    expect(chat).toEqual(['James (via ASL): Right sentence.']);
+  });
+
+  it('text the signer checked is spoken without a second wait', async () => {
+    const { c, spoken } = setup({ ...hf, cancelWindowMs: 60_000 });
+    await c.connect();
+    (c as any).set({ turn: 'reviewing', review: 'Checked.' });
+    await c.submit('Checked.');
+    expect(spoken).toEqual(['Checked.']);
+  });
+
+  it('turning DeafTalk off drops a sentence that was about to be spoken', async () => {
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    emit(done('Too late.'));
+    await wait(5);
+    await c.disconnect();
+    await wait(80);
+    expect(spoken).toEqual([]);
+  });
+
+  it('tells the meeting once per call, and warns the signer if the chat failed', async () => {
+    const { c, chat } = setup({ ...hf, tellMeeting: true });
+    await c.connect();
+    await c.disconnect();
+    await c.connect();
+    expect(chat.filter((l) => l.includes('using DeafTalk'))).toHaveLength(1);
+    expect(chat[0]).toMatch(/Sign-Speak/);
+
+    const bad = setup({ ...hf, tellMeeting: true });
+    (bad.c as any).p.postChat = async () => false;
+    await bad.c.connect();
+    await wait(5);
+    expect(bad.c.snap.message?.text).toMatch(/could not post its notice/);
+  });
+
+  it('asks before first use: nothing starts until the user agrees', async () => {
+    const { c, calls } = setup({ ...hf, consented: false });
+    let saved = 0;
+    (c as any).p.saveConsent = () => saved++;
+    await c.connect();
+    expect(c.snap.askConsent).toBe(true);
+    expect(calls).toEqual([]);
+    await c.answerConsent(false);
+    expect(c.snap.turn).toBe('off');
+    expect(saved).toBe(0);
+    await c.connect();
+    await c.answerConsent(true);
+    expect(saved).toBe(1);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('keeps the clip-mode explanation on screen once the clip session is ready', async () => {
+    const { c, emit } = setup(hf);
+    emit({ type: 'deaftalk.fallback', reason: 'blocked' });
+    (c as any).onSessionState('live');
+    expect(c.snap.message?.text).toMatch(/clip mode/);
+  });
+});

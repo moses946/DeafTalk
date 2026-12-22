@@ -128,7 +128,8 @@ export class RealtimeSession {
     this.callUrl = new URL(res.headers.get('Location') ?? '', this.base).toString();
     await pc.setRemoteDescription({ type: 'answer', sdp: await res.text() });
     this.trickle(pending);
-    if (this.state === 'connecting') this.setState('waiting');
+    // Stay 'connecting' until Sign-Speak itself says waiting or admitted over the data channel:
+    // the HTTP call can succeed on a network that then blocks the media (see FallbackEngine).
     if (!opts.audioTrack) this.send({ type: 'asr.mute' });
   }
 
@@ -139,6 +140,8 @@ export class RealtimeSession {
     } catch {
       return;
     }
+    // session.created is the first message on the open connection: the network works, a slot is next.
+    if (e.type === 'session.created' && this.state === 'connecting') this.setState('waiting', null);
     if (e.type === 'session.waiting') this.setState('waiting', e.queue_position);
     if (e.type === 'session.admitted') this.goLive();
     if (e.type === 'session.ended') this.setState('ended', e.reason);

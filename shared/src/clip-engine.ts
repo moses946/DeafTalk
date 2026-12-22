@@ -36,6 +36,8 @@ export class ClipEngine implements Engine {
   private chunks: Blob[] = [];
   private live = false;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /** Sample clip only: recognition starts with the session, so the first result is not a long wait. */
+  private early: Promise<Recognition> | null = null;
 
   constructor(
     private h: EngineHandlers,
@@ -45,6 +47,7 @@ export class ClipEngine implements Engine {
   async start(opts: { mint?: () => Promise<MintedSession>; videoTrack?: MediaStreamTrack | null }) {
     this.track = opts.videoTrack ?? null;
     this.live = true;
+    this.readSampleEarly();
     this.h.onEvent({ type: 'session.admitted', mode: 'clip' });
     this.h.onState('live');
   }
@@ -55,6 +58,13 @@ export class ClipEngine implements Engine {
     if (this.recorder?.state === 'recording') this.recorder.stop();
     this.h.onAvatarClip?.(null);
     this.h.onState('off');
+  }
+
+  /** The sample clip never changes, so IRIS 5 can read it before the visitor presses Sign. */
+  private readSampleEarly() {
+    if (this.track || !this.o.sampleClipUrl || this.early) return;
+    this.early = this.clip().then((c) => this.o.recognize(c));
+    this.early.catch(() => {}); // reported when the result is asked for
   }
 
   slrStart() {
@@ -94,7 +104,9 @@ export class ClipEngine implements Engine {
 
   private async finish() {
     try {
-      const r = await this.o.recognize(await this.clip());
+      const early = this.early;
+      this.early = null;
+      const r = await (early ?? this.o.recognize(await this.clip()));
       this.h.onEvent({
         type: 'slr.transcript.done',
         text: r.text,
@@ -168,10 +180,13 @@ export class FallbackEngine implements Engine {
     try {
       await this.primary.start(o);
       const end = Date.now() + this.connectTimeoutMs;
-      // 'waiting' is the account's waiting room: legitimate, keep waiting for it.
+      // 'waiting' only ever comes from Sign-Speak over the open connection (the account's waiting
+      // room), so the network works: keep waiting there. Still 'connecting' means no media yet.
       while (!['live', 'waiting'].includes(this.primaryState())) {
-        if (this.primaryState() === 'error' || Date.now() > end) throw new Error('the live connection did not start');
-        await new Promise((r) => setTimeout(r, 250));
+        const state = this.primaryState();
+        if (state === 'off') return; // the user stopped it while it was connecting
+        if (state === 'error' || state === 'ended' || Date.now() > end) throw new Error('the live connection did not start');
+        await new Promise((r) => setTimeout(r, Math.min(250, this.connectTimeoutMs)));
       }
     } catch (e) {
       await this.primary.stop().catch(() => {});

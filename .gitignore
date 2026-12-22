@@ -5,3 +5,6 @@ dist/
 test-results/
 scratch/
 deaftalk-extension.zip
+
+# Recordings of people for the accuracy test: never commit them.
+eval/

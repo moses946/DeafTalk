@@ -5,6 +5,8 @@ import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
+// CHROMIUM_PATH: use an installed Chromium instead of the one Playwright downloads.
+const EXE = process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {};
 const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
 const PROXY = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
 
@@ -27,7 +29,7 @@ async function signSample(page, panel) {
 }
 
 test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
-  const browser = await chromium.launch({
+  const browser = await chromium.launch({ ...EXE,
     args: ['--autoplay-policy=no-user-gesture-required'],
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
   });
@@ -92,7 +94,7 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
 
 
 test('web demo audio: Test sound, and speech when /api/speak is down (pre-rendered Sign-Speak clip)', { timeout: 120_000 }, async () => {
-  const browser = await chromium.launch({ proxy: PROXY });
+  const browser = await chromium.launch({ ...EXE, proxy: PROXY });
   try {
     const { page, logs, panel } = await openDemo(browser);
     // Test sound plays straight from the click.
@@ -120,7 +122,7 @@ test('web demo audio: Test sound, and speech when /api/speak is down (pre-render
 });
 
 test('web demo audio: when the browser blocks sound, a "turn it on" button appears and plays the line', { timeout: 120_000 }, async () => {
-  const browser = await chromium.launch({ proxy: PROXY });
+  const browser = await chromium.launch({ ...EXE, proxy: PROXY });
   try {
     const { page, panel } = await openDemo(browser);
     await signSample(page, panel);

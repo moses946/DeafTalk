@@ -5,8 +5,8 @@
 DeafTalk is a Chrome extension for **Google Meet**, plus a small server, built on the [Sign-Speak API](https://docs.sign-speak.com): **IRIS 5** sign recognition, the live signing avatar, speech recognition and text to speech. It is an entry to the [IRIS 5 Hackathon](https://www.sign-speak.com/hackathon).
 
 > **Judges, start here**
-> - **Try it in your browser, no install:** https://deaftalk-hbc0.onrender.com. Turn your sound on.
->   - *Sample mode* needs no camera: a recorded signer stands in for you, and IRIS 5 really reads the clip.
+> - **Try it in your browser, no install:** https://deaftalk-hbc0.onrender.com/try.html. Turn your sound on.
+>   - *Sample mode* needs no camera: a clip signed by Sign-Speak's avatar (not a person) stands in for you, and IRIS 5 really reads it.
 >   - *Live mode* uses your own camera.
 > - **Try it in Google Meet:** [install the extension](#install-and-first-call) (2 minutes, load unpacked).
 > - **Demo video (3 min):** _link added at submission_
@@ -45,11 +45,18 @@ Meetings run on speech. A Deaf professional in a Google Meet call can read capti
 |---|---|
 | **Hands-free** | Just sign toward your camera. Sign-Speak's **Sign Activity Detection** notices when you start and stop signing (it watches your gaze, so other hand movements mostly don't count), so there's nothing to press. |
 | **Be heard** | When you stop signing, IRIS 5 reads the whole sentence and it's spoken into the call **through your own Meet microphone**, in a natural voice, so Meet's speaking indicator shows it's you. The whole sentence is also posted in the chat as *“James (via ASL): …”*. |
-| **Stay in control** | Every line you said is listed in the panel with a **Correct** button, which says *“Correction: …”*. If IRIS 5 is unsure (confidence below 60%), that sentence waits for you to check it instead. **Pause** stops detection (for example while you stretch or talk to someone in the room). |
+| **Stay in control** | Every line you said is listed in the panel with a **Correct** button, which says *“Correction: …”*. Each sentence is shown for 1.5 seconds before it is spoken, and <kbd>Esc</kbd> stops it. If IRIS 5 is unsure (confidence below 60%), it waits for you to check it. **Pause** stops detection (for example while you stretch or talk to someone in the room). |
 | **Follow along** | Click the DeafTalk icon once per meeting and DeafTalk hears the call. The Sign-Speak avatar signs each sentence colleagues say, with the sentence written under it. |
-| **Nothing for colleagues to install** | Hearing colleagues hear a voice, see a raised hand and read a chat line, in plain Google Meet. |
+| **Nothing for colleagues to install, nothing hidden from them** | Hearing colleagues hear a voice and read a chat line, in plain Google Meet. When DeafTalk starts, one chat line says it is on, that an AI speaks for the signer and can be wrong, and that the meeting's sound goes to Sign-Speak. |
 
 Optional settings bring back the older, more deliberate style: **check each sentence before it's spoken**, **announce me first** (raise hand + chime + “James has something to say”), and **push-to-sign** (<kbd>Alt</kbd>+<kbd>S</kbd> to start and finish). The Sign button always works as a manual override. DeafTalk is **not a replacement for a qualified interpreter**: for important meetings, book one.
+
+---
+
+### How it differs from similar IRIS 5 projects
+
+- **[Sign On-Call](https://github.com/kartikey54/sign-on-call)** helps Deaf engineers during incidents, with live signing, captions and an avatar in its own web app, where teammates open its page to hear replies. DeafTalk works inside the Google Meet call people are already in, and colleagues open nothing.
+- **[SignMinutes](https://github.com/ClearRaZ/signminutes)** turns signing and speech into one written timeline and meeting minutes. DeafTalk gives the signer a voice during the meeting, and signs the meeting back to them.
 
 ---
 
@@ -63,7 +70,7 @@ There were three ways to plug into Meet. We tested the facts behind each one (so
 |---|---|---|---|---|
 | **Meet Media API** | Yes, receive-only WebRTC | **No**, receive-only | **No**: every participant must be in Google's Developer Preview, and the API **shuts down on 15 Jan 2027** | Rejected |
 | **Meet add-on** (side panel / main stage) | **No** access to call audio or captions | **No** | Needs a Workspace account, and Google review to publish | Deferred |
-| **Chrome extension** | **Yes**, through Meet's own peer connections | **Yes**, through Meet's own microphone | Yes: load unpacked in 2 minutes | **Chosen** |
+| **Chrome extension** | **Yes**, by capturing the Meet tab's sound | **Yes**, through Meet's own microphone | Yes: load unpacked in 2 minutes | **Chosen** |
 
 ### What happens inside a Meet tab
 
@@ -231,7 +238,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | **Live** (hands-free) | Default | Sign Activity Detection starts and stops realtime IRIS 5 over WebRTC; each sentence is read whole and spoken when you stop | Yes, realtime `asr` | Live avatar video |
 | **Clip** | **Automatic** if the live session can't connect (firewalls that block WebRTC, network errors). The panel says so. | Press Sign / Done: your signing is recorded as MP4, then `/api/recognize` → IRIS 5 REST, about 15–35 s (hands-free needs the live session) | Off | Rendered avatar clips (`/api/sign`) |
-| **Sample** | Web demo default, or the extension's settings | A recorded sample signer stands in for the camera; **IRIS 5 really reads it** | The demo colleagues' known lines | Real Sign-Speak avatar clips |
+| **Sample** | Web demo default, or the extension's settings | A clip signed by Sign-Speak's avatar stands in for the camera; **IRIS 5 really reads it**, starting when you press Start | The demo colleagues' known lines | Real Sign-Speak avatar clips |
 
 ---
 
@@ -255,16 +262,19 @@ Published median times from `slr.stop` to final text: Glimpse 0.86 s, Glance 1.9
 
 ## Measured results
 
-All measured against the live Sign-Speak API on 19 Dec 2026 (details in [docs/RESEARCH.md](docs/RESEARCH.md#8-concrete-iris-5-recognition-results-19-dec-live-api)).
+**Real human signer.** One clip so far: a small crop of the signer in Sign-Speak's documentation video, read through the REST API (19 and 22 Dec 2026). Signed: *"Hello, how are you feeling today? How's your day been so far? Can you tell me more about your plans for the weekend?"*
 
-| Input | Path | IRIS 5 output | Confidence | Time |
-|---|---|---|---|---|
-| Sign-Speak avatar signing "Can we go back to the last slide?" | `scripts/iris-check.mjs` | exact match | 0.98 | 19.6 s |
-| **Real human signer** (small crop of Sign-Speak's docs video) | same | "Hello, how are you feeling today? Tell me more about your plans for the weekend." (2 of 3 sentences) | 0.89 | 33.5 s |
-| Web demo sample signer | demo → `/api/recognize` → IRIS 5 | "Can we go back to the last slide?" | 0.90 | about 20 s |
-| **Extension in Chromium**, fake camera, live session unavailable → clip mode | camera → MP4 → IRIS 5 → review → `tts.1` → Meet mic | "This is the last slide. Can we go back to the last one?" (flagged low, for review) | 0.58 | 13.9 s after Done |
+| Model | IRIS 5 output | Confidence |
+|---|---|---|
+| View (default) | "Hello, how are you feeling today? What are your plans for the weekend?" | 0.87 |
+| Gaze | "How are you feeling today? Can you tell me about your plans for the weekend?" | 0.89 |
+| Glance | "Hello, how are you feeling today? Tell me more about your plans for the weekend." | 0.89 |
 
-Hands-free, checked against the live API: minting a session with `sign_activity_detection { enabled: true, autotrigger: true }`, continuous mode, Glance final and Glimpse interim returns a client secret (Sign-Speak accepts the config).
+Every model dropped the second sentence, and none of them was unsure about it. One low-resolution clip is not a benchmark, but it is why DeafTalk shows each sentence before speaking it.
+
+**Sign-Speak's own avatar as the signer.** This checks that the pipeline works, not how well it reads people: "Can we go back to the last slide?" was read exactly, at 0.98 (REST, Glance).
+
+To measure it properly, `scripts/iris-eval.mjs` reads a folder of clips with View and Gaze, flags likely changes of meaning (a lost negation, number, question or sentence), and shows what each confidence threshold would have let through.
 
 Other checks:
 - **Hands-free, no keys:** in the end-to-end test (sample engine emitting Sign Activity Detection events), the sentence left the mic at 0.20 RMS with one unmute and no raised hand, and the chat line was posted (5 of 5 runs).
@@ -324,7 +334,8 @@ Quota and rate errors (402, 429, 503, 504) are passed through so the UI can expl
 - Camera video and meeting audio go to Sign-Speak only while DeafTalk is on. The words to be spoken go to the voice service (ElevenLabs when configured, otherwise Sign-Speak `tts.1`). DeafTalk stores no video, audio or transcripts.
 - A live session closes itself after 10 minutes with no signing or speech, and after 60 minutes in all; the web demo also closes it when its tab has been hidden for 2 minutes. The server refuses session requests without an `Origin` header and has a daily budget (`SESSIONS_PER_DAY`, `CLIPS_PER_DAY`).
 - The Sign-Speak secret key stays on the server. Browsers get one-session secrets that expire in 120 s if unused.
-- By default DeafTalk speaks what IRIS 5 is confident of straight away (review is a setting); anything said can be corrected in one click, unsure sentences wait for the signer, and every line is attributed "via ASL" in the chat.
+- By default (review is a setting) each sentence is shown for 1.5 seconds before it is spoken, and <kbd>Esc</kbd> stops it. Unsure sentences wait for the signer, anything said can be corrected in one click, and every line is attributed "via ASL" in the chat.
+- The signer agrees before the camera is first used, and one chat line tells the meeting that DeafTalk is on (both can be seen in the panel; the notice can be turned off in settings).
 - The extension only talks to Meet, Sign-Speak and the server address you set.
 
 ---
@@ -341,7 +352,7 @@ npm run smoke                                  # all end-to-end tests + real IRI
 npm run pack                                   # deaftalk-extension.zip
 ```
 
-**Unit tests** (Vitest, 57) cover:
+**Unit tests** (Vitest, 76) cover:
 - server routes, origins, rate limits and error mapping
 - session config
 - the controller's sign and listen flows
@@ -377,7 +388,8 @@ docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
 ## Limitations
 
 - ASL and English only (Sign-Speak's current languages).
-- Recognition can be wrong, especially with poor light or framing. With review off, sentences IRIS 5 is sure of are spoken as soon as you stop; **Correct** says a correction afterwards, and unsure words stop the flow and wait for review.
+- Recognition can be wrong, and **confidence does not reliably warn you**: on the one human clip we have tested, all three IRIS 5 models dropped a whole sentence at 87–89% confidence. That is why every sentence is shown before it is spoken. A larger test with human signers is still to be done (`scripts/iris-eval.mjs`).
+- No Deaf signer has formally tested DeafTalk yet. With review off, sentences IRIS 5 is sure of are spoken as soon as you stop; **Correct** says a correction afterwards, and unsure words stop the flow and wait for review.
 - Sign Activity Detection is a Sign-Speak preview feature; how well it ignores non-signing movement in real meetings still needs testing.
 - DeafTalk hooks Meet's page. A Meet redesign can break the hand, chat and mute helpers; the voice and the panel keep working.
 - Clip mode is slower (15–35 s) and has no live captions.

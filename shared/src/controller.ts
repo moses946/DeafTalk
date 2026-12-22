@@ -5,7 +5,7 @@
  * Sign flow:   ready -> announcing/signing -> reviewing -> speaking -> ready
  * Listen flow: meeting audio -> asr captions -> relay -> avatar (runs all the time)
  */
-import { attentionLine, cleanName, speakingLine } from './session-config.ts';
+import { attentionLine, cleanName, noticeLine, speakingLine } from './session-config.ts';
 import type { MintedSession, SessionState, SignSpeakEvent } from './realtime.ts';
 import { SpeechToSignRelay, type AutoSlg } from './relay.ts';
 import { Chunker, lockedText } from './chunker.ts';
@@ -51,7 +51,10 @@ export interface Platform {
   /** A short sound before the announcement, so hearing people notice. */
   chime?(): Promise<void>;
   raiseHand?(up: boolean): void | Promise<void>;
-  postChat?(text: string): void | Promise<void>;
+  /** Post a line in the meeting's chat; false when it could not be posted. */
+  postChat?(text: string): void | Promise<boolean | void>;
+  /** Remember that the user agreed to the privacy step (asked once). */
+  saveConsent?(): void;
 }
 
 export interface Settings {
@@ -62,6 +65,15 @@ export interface Settings {
   autoSlg: AutoSlg;
   /** Speak locked words in chunks while the user is still signing (default on; needs review off). */
   speakWhileSigning?: boolean;
+  /**
+   * With review off, how long a sentence is shown before it is spoken, so it can be stopped
+   * (Esc). 0 speaks at once. The voice is fetched meanwhile, so most of this is not extra delay.
+   */
+  cancelWindowMs?: number;
+  /** Post one chat line telling the meeting that DeafTalk is on (once per call). */
+  tellMeeting?: boolean;
+  /** Ask the user to agree before the camera is first used. undefined: this platform doesn't ask. */
+  consented?: boolean;
 }
 
 export type TurnState = 'off' | 'connecting' | 'waiting' | 'ready' | 'signing' | 'reviewing' | 'speaking' | 'error';
@@ -95,6 +107,10 @@ export interface Snapshot {
   sampleText: boolean;
   /** Speech is playing into the meeting (runs alongside signing). */
   speaking: boolean;
+  /** A sentence about to be spoken, which can still be stopped ('' when there is none). */
+  pending: string;
+  /** The privacy step is open, waiting for the user to agree. */
+  askConsent: boolean;
   /** The words being spoken into the meeting right now ('' when quiet). */
   nowSpeaking: string;
   /** Sign activity detection currently sees the user signing. */
@@ -119,6 +135,17 @@ export interface Snapshot {
 export const MIN_AUTO_CONFIDENCE = 0.6;
 /** Within this gap after the last spoken line, the signer is still "on the floor": no new announcement. */
 export const TURN_GAP_MS = 30_000;
+
+interface QueueItem {
+  say: string;
+  chat: string | null;
+  text: string | null;
+  done: () => void;
+  /** Spoken without review: shown first, and can be stopped until it is spoken. */
+  hold: boolean;
+  shownAt?: number;
+  wake?: () => void;
+}
 
 const MAX_CAPTIONS = 50;
 /** A live session with no signing and no meeting speech for this long is closed (it costs per minute). */
@@ -145,6 +172,8 @@ export class Controller {
     clipMode: false,
     sampleText: false,
     speaking: false,
+    pending: '',
+    askConsent: false,
     nowSpeaking: '',
     signerActive: false,
     handsFree: false,
@@ -161,7 +190,8 @@ export class Controller {
   private awaitingDone = false;
   private camera: MediaStreamTrack | null = null;
   /** chat/text null: a chunk of a sentence, recorded once the whole sentence is done. */
-  private queue: Array<{ say: string; chat: string | null; text: string | null; done: () => void }> = [];
+  private queue: QueueItem[] = [];
+  private told = false;
   private chunker = new Chunker();
   private draining = false;
   private lastSpokenAt = -Infinity;
@@ -217,7 +247,11 @@ export class Controller {
 
   async connect() {
     if (this.snap.turn !== 'off' && this.snap.turn !== 'error') return;
-    this.set({ turn: 'connecting', message: null });
+    if (this.settings.consented === false) {
+      this.set({ askConsent: true });
+      return;
+    }
+    this.set({ turn: 'connecting', message: null, clipMode: false });
     try {
       const camera = await this.p.getCamera();
       this.camera = camera;
@@ -228,6 +262,25 @@ export class Controller {
     }
     // Meeting audio may have appeared while the session was starting.
     await this.engine.setAudio(this.p.meetingAudio());
+  }
+
+  /** The user's answer to the privacy step. Agreeing starts DeafTalk. */
+  async answerConsent(agree: boolean) {
+    this.set({ askConsent: false });
+    if (!agree) return;
+    this.settings.consented = true;
+    this.p.saveConsent?.();
+    await this.connect();
+  }
+
+  /** Tell the meeting, once, that DeafTalk is on and what happens to its sound. */
+  private async tellMeeting() {
+    if (this.told || !this.settings.tellMeeting || !this.p.postChat) return;
+    this.told = true;
+    const ok = await Promise.resolve(this.p.postChat(noticeLine(this.name))).catch(() => false);
+    if (ok === false) {
+      this.set({ message: { kind: 'info', text: 'DeafTalk could not post its notice in the chat. Please tell the meeting that DeafTalk is on and listening.' } });
+    }
   }
 
   /**
@@ -270,7 +323,9 @@ export class Controller {
     clearInterval(this.limitTimer);
     await this.engine.stop();
     this.relay.dispose();
-    this.set({ turn: 'off', signing: [], review: '', liveCaption: '' });
+    // A sentence still in its cancel window must not be spoken after DeafTalk is turned off.
+    while (this.queue.some((i) => i.hold)) this.cancelPending();
+    this.set({ turn: 'off', signing: [], review: '', liveCaption: '', message: null });
   }
 
   /** Meeting audio became available (or changed) after connect. */
@@ -331,7 +386,7 @@ export class Controller {
    * `chunk`: part of a sentence still being signed (no chat line, not listed yet).
    * `full`: this is the last part of a chunked sentence; chat and the list get the whole of it.
    */
-  private enqueue(text: string, correction = false, chunk = false, full?: string): Promise<void> {
+  private enqueue(text: string, correction = false, chunk = false, full?: string, hold = false): Promise<void> {
     const t = text.trim();
     const startOfTurn = this.prefixNext || (this.now() - this.lastSpokenAt >= TURN_GAP_MS && !this.queue.length && !this.draining);
     this.prefixNext = false;
@@ -344,9 +399,32 @@ export class Controller {
     // Fetch the voice now, so it is ready when the queue reaches this line.
     this.p.prefetch?.(say);
     return new Promise((done) => {
-      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done });
+      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done, hold: hold && this.cancelMs > 0 });
+      this.showPending();
       void this.drain();
     });
+  }
+
+  private get cancelMs() {
+    return this.settings.cancelWindowMs ?? 0;
+  }
+
+  /** Show the next unreviewed sentence that has not been spoken yet. */
+  private showPending() {
+    const next = this.queue.find((i) => i.hold);
+    if (next) next.shownAt ??= this.now();
+    this.set({ pending: next?.say ?? '' });
+  }
+
+  /** Stop the sentence that is about to be spoken. Nothing reaches the meeting or the chat. */
+  cancelPending() {
+    const i = this.queue.findIndex((x) => x.hold);
+    if (i < 0) return;
+    const [item] = this.queue.splice(i, 1);
+    item.wake?.();
+    item.done();
+    this.showPending();
+    this.set({ message: { kind: 'info', text: `Not spoken: “${item.say}”` } });
   }
 
   /** Speak locked words while signing: only when asked for, and never when every sentence is reviewed. */
@@ -364,7 +442,19 @@ export class Controller {
     if (this.draining) return;
     this.draining = true;
     while (this.queue.length) {
-      const item = this.queue.shift()!;
+      const item = this.queue[0];
+      if (item.hold) {
+        const left = this.cancelMs - (this.now() - (item.shownAt ?? this.now()));
+        if (left > 0) {
+          await new Promise<void>((resolve) => {
+            item.wake = resolve;
+            setTimeout(resolve, left);
+          });
+        }
+        if (this.queue[0] !== item) continue; // stopped by the user
+      }
+      this.queue.shift();
+      this.showPending();
       await this.waitForSound();
       this.set({ speaking: true, nowSpeaking: item.say });
       try {
@@ -469,8 +559,10 @@ export class Controller {
       this.liveSince = this.lastActivity = this.now();
       clearInterval(this.limitTimer);
       this.limitTimer = setInterval(() => void this.checkLimits(), 30_000);
-      this.set({ turn: 'ready', queuePosition: null, message: null });
+      // Keep the explanation of clip mode: it arrives just before the session is ready.
+      this.set({ turn: 'ready', queuePosition: null, message: this.snap.clipMode ? this.snap.message : null });
       this.refreshHandsFree();
+      void this.tellMeeting();
     } else if (s === 'ended') this.set({ turn: 'off', message: d && d !== 'hung_up' ? { kind: 'error', text: `Session ended: ${String(d)}` } : null });
     else if (s === 'error') this.set({ turn: 'error', message: { kind: 'error', text: String(d ?? 'Connection problem') } });
   }
@@ -605,7 +697,7 @@ export class Controller {
           break;
         }
         this.set({ turn: 'ready', signing: [], confidence, review: '', message: null });
-        void this.enqueue(text);
+        void this.enqueue(text, false, false, undefined, true);
         break;
       }
       case 'asr.transcript.delta':
