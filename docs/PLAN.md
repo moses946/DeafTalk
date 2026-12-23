@@ -5,7 +5,7 @@ This is an IRIS 5 Hackathon entry (Sign-Speak). Submissions close **31 Dec 2026,
 - meeting speech is shown as live captions and a signing avatar
 - a 🤟 Sign button sends a "James has something to say" alert, then their signing is spoken into the call
 
-Of about 20 entries found on GitHub, none is native to a meeting platform. Research is in `docs/RESEARCH.md` (branch `research/landscape`, repo `moses946/deaftalk`). Decision: a **Chrome extension** (no Meet add-on).
+Of about 20 entries found on GitHub, none is native to a meeting platform. Research is in `docs/RESEARCH.md` (branch `research/landscape`, repo `moses946/firsthand`). Decision: a **Chrome extension** (no Meet add-on).
 
 This plan is run **by Claude, phase after phase, without stopping**. There are only three hand-offs: the API key (phase 0), your Render/Cloudflare login for the key, and the parts that need a person (a real Meet call, a Deaf signer on video, pressing Submit). Everything else is built, tested and pushed autonomously, with a progress note after each phase.
 

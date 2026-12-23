@@ -53,7 +53,7 @@ The secret key stays on the server; browsers only get short-lived client secrets
 
 ## Technical verification
 
-Public repository with the full source and history: https://github.com/moses946/DeafTalk (first commit 19 Dec 2026).
+Public repository with the full source and history: https://github.com/moses946/firsthand (first commit 19 Dec 2026).
 
 Hosted and checkable now:
 - Web demo and API: https://deaftalk-hbc0.onrender.com
@@ -68,4 +68,4 @@ Where to check the Sign-Speak usage in the code:
 
 Our account's usage will show realtime sessions with slr+asr+slg and the two betas, plus translations and speech calls. 54 unit tests run with npm test.
 
-**Repository:** https://github.com/moses946/DeafTalk
+**Repository:** https://github.com/moses946/firsthand
