@@ -184,6 +184,7 @@ p { margin: 0 0 14px; max-width: 64ch; }
 }
 @media (max-width: 560px) {
   .top nav { gap: 16px; }
+  .top-row { gap: 4px 16px; padding-block: 12px 4px; }
   .step { padding: 20px; }
 }
 /* Grid children may shrink below their content's width (otherwise wide mock-ups overflow on phones). */

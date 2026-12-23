@@ -1,3 +1,5 @@
+<img src="brand/logo.svg" alt="Firsthand logo: two hands making the ASL sign MEETING, in place of a microphone's head" width="120">
+
 # Firsthand
 
 **Speak for yourself in Google Meet, in ASL.**
@@ -63,6 +65,8 @@ flowchart LR
 | Text to voice | `/v1/audio/speech` | `tts.1` |
 
 The hosted version speaks with ElevenLabs because it starts faster, and falls back to `tts.1`.
+
+The logo shows the ASL sign MEETING. Its hands were redrawn, with an AI image tool, from Sign-Speak's avatar making the sign.
 
 IRIS 5 reads whole sentences by default. It can also lock words while you're still signing, but that costs accuracy, so it's an option called *Speak while I sign*.
 

@@ -1,17 +1,23 @@
-// Renders the extension icons (blue rounded square, white "DT", yellow speech mark) to PNG.
+// Renders the PNG icons from the SVG artwork in brand/. Each size has its own drawing,
+// because the full logo's fingers blur when it is small.
+const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright');
+
+const icons = [
+  ['brand/icon-16.svg', 16, 'extension/static/icons/16.png'],
+  ['brand/icon-small.svg', 32, 'extension/static/icons/32.png'],
+  ['brand/icon-small.svg', 48, 'extension/static/icons/48.png'],
+  ['brand/logo.svg', 128, 'extension/static/icons/128.png'],
+  ['brand/logo.svg', 128, 'web-demo/static/icon.png'],
+];
+
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage();
-  for (const size of [16, 48, 128]) {
+  for (const [src, size, out] of icons) {
     await p.setViewportSize({ width: size, height: size });
-    await p.setContent(`<body style="margin:0;background:transparent">
-      <svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 128 128">
-        <rect x="4" y="4" width="120" height="120" rx="26" fill="#1D70B8"/>
-        <path d="M86 88 L108 112 L100 84 Z" fill="#FFDD00"/>
-        <text x="64" y="84" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="58" fill="#FFFFFF">DT</text>
-      </svg></body>`);
-    await p.screenshot({ path: `extension/static/icons/${size}.png`, omitBackground: true });
+    await p.setContent(`<style>body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${readFileSync(src, 'utf8')}`);
+    await p.screenshot({ path: out, omitBackground: true });
   }
   await b.close();
 })();
