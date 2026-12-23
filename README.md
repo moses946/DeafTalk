@@ -1,405 +1,133 @@
-# 🤟 Firsthand: a two-way ASL voice in Google Meet
+# Firsthand
 
-**Sign to your camera and the meeting hears you. Everything said in the meeting is captioned and signed by an avatar, right beside the call.**
+**Speak for yourself in Google Meet, in ASL.**
 
-The name is the point: Deaf people take part in meetings firsthand, in their own words, with no interpreter in between and nothing to book.
-
-Firsthand is a Chrome extension for **Google Meet**, plus a small server, built on the [Sign-Speak API](https://docs.sign-speak.com): **IRIS 5** sign recognition, the live signing avatar, speech recognition and text to speech. It is an entry to the [IRIS 5 Hackathon](https://www.sign-speak.com/hackathon).
+Firsthand is a Chrome extension for Deaf people who sign. You sign to your camera, [Sign-Speak's](https://www.sign-speak.com) IRIS 5 turns it into English, and your words are spoken into the call. When colleagues talk, an avatar signs what they say. They install nothing.
 
 > **Judges, start here**
-> - **Try it in your browser, no install:** https://deaftalk-hbc0.onrender.com. Turn your sound on.
->   - *Sample mode* needs no camera: a recorded signer stands in for you, and IRIS 5 really reads the clip.
->   - *Live mode* uses your own camera.
-> - **Try it in Google Meet:** [install the extension](#install-and-first-call) (2 minutes, load unpacked).
-> - **Demo video (3 min):** _link added at submission_
+> - **In your browser, nothing to install:** https://deaftalk-hbc0.onrender.com/try.html (turn your sound on). The first load can take up to a minute while the free server wakes.
+> - **In Google Meet:** [install the extension](#install), about 3 minutes.
+> - **Demo video:** _link added at submission_
 
-![Firsthand web demo: the signer's tile, the avatar signing a colleague's words, live captions and the Sign button](docs/screenshot-signing.png)
-
----
-
-## Contents
-1. [The problem](#the-problem)
-2. [What Firsthand does](#what-firsthand-does)
-3. [How it integrates with Google Meet](#how-it-integrates-with-google-meet)
-4. [Install and first call](#install-and-first-call)
-5. [Architecture](#architecture)
-6. [The two flows, step by step](#the-two-flows-step-by-step)
-7. [Three modes: live, clip, sample](#three-modes-live-clip-sample)
-8. [How it uses the Sign-Speak API](#how-it-uses-the-sign-speak-api)
-9. [Measured results](#measured-results)
-10. [Server API](#server-api)
-11. [Accessibility](#accessibility)
-12. [Privacy and safety](#privacy-and-safety)
-13. [Development and tests](#development-and-tests)
-14. [Project layout](#project-layout)
-15. [Limitations](#limitations)
-16. [Troubleshooting](#troubleshooting)
-
----
+![The Firsthand demo: a meeting on the left, and the Firsthand panel on the right with the avatar signing a colleague's words](docs/screenshot-signing.png)
 
 ## The problem
 
-Meetings run on speech. A Deaf professional in a Google Meet call can read captions, if they're on. They can't **take the floor** or **be heard** without an interpreter. Interpreters are booked days ahead, and most meetings never get one. Typing in chat is slow and easy to miss, and it leaves Deaf colleagues a step behind, working in their second language.
+Meetings run on speech. Captions let a Deaf signer follow along, but not answer. They type in chat while the conversation moves on, or need an interpreter booked in advance, and many everyday meetings never get one.
 
-## What Firsthand does
+Firsthand is for those meetings. It does not replace a qualified interpreter: for important meetings, book one.
 
-| | |
-|---|---|
-| **Hands-free** | Just sign toward your camera. Sign-Speak's **Sign Activity Detection** notices when you start and stop signing (it watches your gaze, so other hand movements mostly don't count), so there's nothing to press. |
-| **Be heard** | When you stop signing, IRIS 5 reads the whole sentence and it's spoken into the call **through your own Meet microphone**, in a natural voice, so Meet's speaking indicator shows it's you. The whole sentence is also posted in the chat as *“James (via ASL): …”*. |
-| **Stay in control** | Every line you said is listed in the panel with a **Correct** button, which says *“Correction: …”*. If IRIS 5 is unsure (confidence below 60%), that sentence waits for you to check it instead. **Pause** stops detection (for example while you stretch or talk to someone in the room). |
-| **Follow along** | Click the Firsthand icon once per meeting and Firsthand hears the call. The Sign-Speak avatar signs each sentence colleagues say, with the sentence written under it. |
-| **Nothing for colleagues to install** | Hearing colleagues hear a voice, see a raised hand and read a chat line, in plain Google Meet. |
+## What it does
 
-Optional settings bring back the older, more deliberate style: **check each sentence before it's spoken**, **announce me first** (raise hand + chime + “James has something to say”), and **push-to-sign** (<kbd>Alt</kbd>+<kbd>S</kbd> to start and finish). The Sign button always works as a manual override. Firsthand is **not a replacement for a qualified interpreter**: for important meetings, book one.
+**You sign, the meeting hears you.** Sign toward your camera with nothing to press. When you stop, the whole sentence is spoken through your own Meet microphone, so it comes from your tile. It's also posted in chat as "James (via ASL): …".
 
----
+**They talk, you see it signed.** Click the Firsthand icon once per meeting. The avatar signs each sentence colleagues say, with the English underneath.
 
-## How it integrates with Google Meet
+**You stay in control.**
+- If IRIS 5 is less than 60% confident, the sentence waits for you to check it.
+- **Correct** reopens the last line you said, so you can fix it and say it again.
+- **Pause** stops Firsthand watching for signing.
+- You can choose to check every sentence before it's spoken, or to press a button to sign instead of going hands-free.
 
-### Why a Chrome extension
+## Install
 
-There were three ways to plug into Meet. We tested the facts behind each one (sources in [docs/RESEARCH.md](docs/RESEARCH.md)).
+You need Chrome or Edge 116 or newer, on a computer. The [website](https://deaftalk-hbc0.onrender.com/#install) has these steps with pictures.
 
-| Option | Hears the meeting? | Can speak into the meeting? | Can judges and users install it today? | Verdict |
-|---|---|---|---|---|
-| **Meet Media API** | Yes, receive-only WebRTC | **No**, receive-only | **No**: every participant must be in Google's Developer Preview, and the API **shuts down on 15 Jan 2027** | Rejected |
-| **Meet add-on** (side panel / main stage) | **No** access to call audio or captions | **No** | Needs a Workspace account, and Google review to publish | Deferred |
-| **Chrome extension** | **Yes**, through Meet's own peer connections | **Yes**, through Meet's own microphone | Yes: load unpacked in 2 minutes | **Chosen** |
+1. Download `firsthand-extension.zip` from the website and unzip it.
+2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
+3. In the settings page that opens, enter your name and click **Save**.
+4. Pin the Firsthand icon: click the puzzle piece in Chrome's toolbar, then the pin.
+5. Join a Google Meet call and click the icon once, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. It shows **ON** and the panel opens.
+6. Sign a sentence, then lower your hands. The call hears it.
 
-### What happens inside a Meet tab
+**Testing alone?** Join the same call from your phone and talk there to see the avatar sign. To hear your own signed words, turn on *Also play my Firsthand voice on this computer* in settings, and use headphones.
 
-The extension runs two content scripts on `https://meet.google.com/*` from `document_start`, before Meet asks for the microphone or opens any connection.
-
-0. **Hands-free signing.** The realtime session is created with Sign-Speak's `sign_activity_detection: { enabled: true, autotrigger: true }` (beta `sign-activity-detection`). Sign-Speak sends `sign_activity_detection.activity` (`signing` / `idle`) and starts and stops IRIS 5 recognition itself, so Firsthand only listens for the resulting `slr.transcript.done`.
-1. **Microphone hook (`getUserMedia`).** When Meet asks for the mic, Firsthand returns a **mixed track**: your real mic (off by default) plus Firsthand's speech bus. Meet sends that track to everyone, so Firsthand's voice simply *is* your microphone. Each request gets its own clone of the mix, so Meet stopping or swapping a track never breaks Firsthand (`MicMixer`, [`shared/src/audio.ts`](shared/src/audio.ts)).
-2. **Meeting audio (toolbar icon → `chrome.tabCapture`).** Clicking the Firsthand icon on the Meet tab (or <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>) lets Chrome capture that tab, with no picker. An offscreen document opens the tab's audio, plays it back to your speakers (capture mutes the tab), and streams it as 16 kHz PCM to the Meet tab, where it becomes a local track for Sign-Speak speech recognition (`extension/src/offscreen.ts`, `PcmTrack`). Hooking Meet's own `RTCPeerConnection` audio is kept as a fallback, and a tab share from the panel as a last resort.
-3. **The panel.** Once you're in a call (Meet's "Leave call" button exists), a floating, draggable Firsthand panel mounts in a shadow root, so Meet's styles and Firsthand's can't collide ([`shared/src/panel.ts`](shared/src/panel.ts)).
-4. **Meet helpers** ([`extension/src/meet-dom.ts`](extension/src/meet-dom.ts)) find Meet's buttons by their accessible labels:
-   - **Unmute only to speak:** many Deaf users keep Meet muted. Firsthand unmutes, speaks, then mutes again 1.2 s after the last line. The chime and the words share one unmute.
-   - **Raise and lower hand** around your turn.
-   - **Post to chat:** "James (via ASL): …", so there's a written record.
-
-   Each helper fails quietly if Meet changes its layout. The voice and the panel keep working.
-5. **Network requests go through the extension's background worker**, which only fetches an allowlist: the Firsthand server's routes and Sign-Speak's call endpoints. Requests from the Meet page itself would hit mixed-content and private-network rules, and Meet's Content Security Policy.
-
-### What hearing colleagues experience
-
-- They install nothing.
-- When you finish a signed sentence, they hear it (*“Can we go back to the last slide?”*) from **your tile**: Meet's speaking indicator shows it's you, exactly as if you'd spoken.
-- The same line appears in the **chat** as *“James (via ASL): …”*, a written record that also makes clear the voice is synthetic.
-- With *Announce me first* on, they also see your hand go up and hear a chime and *“James has something to say.”* before your first sentence of a turn.
-
-### Permissions the extension asks for
-
-| Permission | Why |
-|---|---|
-| `https://meet.google.com/*` | Run the hooks and the panel in Meet. |
-| `https://api.sign-speak.com/*` | The realtime call endpoints (WebRTC offer and answer). |
-| `https://deaftalk-hbc0.onrender.com/*` | The hosted Firsthand server. |
-| `storage` | Your settings (name, voice, model, caption size). |
-| `tabCapture` | Hear the meeting when you click the Firsthand icon on the Meet tab. |
-| `offscreen` | A hidden page that captures the tab's sound and keeps playing it to your speakers. |
-| Optional: your own server's address | Asked only if you set a self-hosted server in settings. |
-
-The camera and microphone use Meet's existing permission, so Firsthand doesn't ask for its own. Tab capture needs no prompt: clicking the icon is the permission.
-
----
-
-## Install and first call
-
-1. **Get the extension.** Download `firsthand-extension.zip` from [the Firsthand website](https://deaftalk-hbc0.onrender.com/#install) (it has the same steps with pictures) or the [Releases](../../releases) page, and unzip it. Or build it yourself: `npm ci && npm run build` (output in `dist/extension`).
-2. Open `chrome://extensions`, turn on **Developer mode** (top right), click **Load unpacked** and choose the folder. Chrome or Edge 116+ is required; no Chrome Web Store account is needed.
-3. The **Firsthand settings** page opens.
-   - Enter **your name** (used in the chat line, and in the announcement if you turn it on).
-   - Choose a voice.
-   - The defaults are hands-free on, review off, announcement off.
-   - Press **Save**. The hosted server address is already filled in.
-4. **Join a Google Meet call.** The Firsthand panel appears at the bottom right. Press **Start Firsthand** and wait for **Ready**.
-5. **Sign:** the panel says *“Hands-free on: just sign toward the camera.”* Sign, and the panel shows *“Signing detected…”* and a live preview of your words. When you stop, the sentence is spoken to the meeting. Use **Correct** to fix a line, or **Pause** to stop detection. <kbd>Alt</kbd>+<kbd>S</kbd> still starts and finishes signing by hand.
-6. **Listen:** click the **Firsthand icon** in Chrome's toolbar once per meeting (or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>). It shows **ON**, and Firsthand hears the meeting through `chrome.tabCapture`, with no share picker. If Firsthand wasn't started yet, the same click starts it. When colleagues talk, the avatar signs and the line it is signing appears under it. Click the icon again to stop. (Pin the icon: puzzle-piece menu → pin Firsthand.)
-
-Settings you can change later:
-- the recognition model: View (default), Glance (a little faster, a little less accurate) or Gaze (slowest)
-- hands-free mode, where signing toward the camera starts and stops recognition
-- **speak while I sign** (off by default, needs review off): words IRIS 5 has locked are spoken a few at a time while you are still signing, and the rest when you stop. It only helps long sentences and costs accuracy, because IRIS 5 commits to words before it has seen the whole sentence. Chat and the *Said to the meeting* list get the whole sentence once
-- the avatar
-- caption size, from 18 to 40 px
-- whether your real mic sound is also sent
-- sample mode
-
----
-
-## Architecture
+## How it works
 
 ```mermaid
 flowchart LR
-  subgraph TAB["Google Meet tab"]
-    direction TB
-    GUM["getUserMedia hook<br/>Meet mic = real mic + Firsthand speech<br/>MicMixer"]
-    RPC["RTCPeerConnection hook<br/>colleagues' audio<br/>RemoteAudioCollector"]
-    UI["Firsthand panel<br/>avatar, captions, Sign, review"]
-    CTRL["Controller<br/>turn-taking state machine"]
-    ENG["FallbackEngine<br/>live first, clip if needed"]
-    DOM["Meet helpers<br/>unmute, raise hand, chat"]
-    UI <--> CTRL
-    CTRL --> ENG
-    CTRL --> DOM
-    CTRL -- "speech MP3" --> GUM
-    RPC -- "meeting audio" --> ENG
-  end
-  BG["Extension background worker<br/>allowlisted fetch"]
-  SRV["Firsthand server on Render<br/>holds the Sign-Speak key"]
-  SS[("Sign-Speak API")]
-  PEOPLE(("Hearing colleagues"))
-
-  CTRL -. "session, speak, recognize, sign" .-> BG
-  BG --> SRV
-  SRV -- "client secrets, TTS, IRIS 5 clips, avatar clips" --> SS
-  ENG == "live: camera and meeting audio up, avatar and events down" ==> SS
-  GUM == "Meet's own WebRTC" ==> PEOPLE
+  CAM["Your camera"] --> SS
+  TAB["The meeting's sound<br/>(tab capture)"] --> SS
+  SS[("One Sign-Speak<br/>realtime session")] -- "IRIS 5: your words in English" --> F["Firsthand panel"]
+  SS -- "avatar signing<br/>what colleagues say" --> F
+  F -- "text" --> V["Voice"]
+  V -- "through your Meet microphone" --> C(("Colleagues"))
 ```
 
-| Component | File | Job |
+| Job | Sign-Speak | Model |
 |---|---|---|
-| **Server** | [`server/src/app.ts`](server/src/app.ts) | Holds the Sign-Speak secret key. Mints one-session realtime secrets (session config fixed on the server), text to speech, IRIS 5 clip recognition, avatar clips. Origin allowlist and per-client rate limits. Also serves the web demo. |
-| **Sign-Speak client** | [`shared/src/signspeak.ts`](shared/src/signspeak.ts) | REST calls: client secrets, `audio/speech`, `sign/translations` (polled), `sign/generations` (polled). |
-| **Session config** | [`shared/src/session-config.ts`](shared/src/session-config.ts) | One realtime session with `slr` (IRIS 5 View on whole sentences, Glimpse live preview at 4 updates a second; continuous mode only with *speak while I sign*) + `asr` (`asr.1`) + `slg` (`slg.3.md`, solid backdrop). The announcement lines. |
-| **Realtime client** | [`shared/src/realtime.ts`](shared/src/realtime.ts) | WebRTC as in Sign-Speak's realtime guide: audio section first, trickle ICE, `sign-speak-events` data channel, events queued until `session.admitted`. |
-| **Clip engine and fallback** | [`shared/src/clip-engine.ts`](shared/src/clip-engine.ts) | Clip mode: records the camera (MP4), IRIS 5 via REST, avatar as rendered clips. `FallbackEngine` switches to it if the live session can't connect. |
-| **Controller** | [`shared/src/controller.ts`](shared/src/controller.ts) | Turn-taking: ready → signing → reviewing → speaking. The listen flow runs alongside. Knows nothing about Meet or the DOM. |
-| **Relay** | [`shared/src/relay.ts`](shared/src/relay.ts) | Meeting sentence (`asr.transcript.done`) → avatar (`slg.render`), with `AUTO_SLG` detection so nothing is signed twice. |
-| **Audio** | [`shared/src/audio.ts`](shared/src/audio.ts) | `MicMixer` (mixed mic, chime, MP3 playback, level meter), `RemoteAudioCollector`. |
-| **Panel and theme** | [`shared/src/panel.ts`](shared/src/panel.ts), [`shared/src/theme.css`](shared/src/theme.css) | The accessible UI, shared by the extension and the web demo. |
-| **Extension** | [`extension/src/`](extension/src) | `main-world.ts` (hooks and boot), `bridge.ts` (settings, messaging), `background.ts` (allowlisted fetch), `meet-dom.ts`, `options.ts`. Manifest in [`extension/static/manifest.json`](extension/static/manifest.json). |
-| **Web demo** | [`web-demo/`](web-demo) | A pretend Meet call beside the real panel; sample and live modes. |
+| Your signing to English | realtime `slr`, with Sign Activity Detection to start and stop it | **IRIS 5 View**, with an IRIS 5 Glimpse preview |
+| Meeting speech to text | realtime `asr` | `asr.1` |
+| Text to signing | realtime `slg` | `slg.3.md` |
+| Backup when live video is blocked | `/v1/sign/translations` and `/v1/sign/generations` | IRIS 5 and `slg.3.md` |
+| Text to voice | `/v1/audio/speech` | `tts.1` |
 
-Deeper notes: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/RESEARCH.md](docs/RESEARCH.md).
+The hosted version speaks with ElevenLabs because it starts faster, and falls back to `tts.1`.
 
----
+IRIS 5 reads whole sentences by default. It can also lock words while you're still signing, but that costs accuracy, so it's an option called *Speak while I sign*.
 
-## The two flows, step by step
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the design, the server and every permission. [docs/RESEARCH.md](docs/RESEARCH.md) has the research behind it.
 
-### Sign → speech (the Deaf participant is heard)
+## What we measured
 
-```mermaid
-sequenceDiagram
-  autonumber
-  actor D as Deaf participant
-  participant P as Firsthand panel
-  participant S as Sign-Speak
-  participant M as Meet mic (mixed track)
-  actor H as Hearing colleagues
-  D->>S: signs toward the camera (already streaming)
-  S-->>P: sign_activity_detection.activity "signing"
-  Note over S: autotrigger starts IRIS 5
-  S-->>P: slr.transcript.delta (live preview)
-  D->>S: stops signing
-  S-->>P: sign_activity_detection.activity "idle"
-  S-->>P: slr.transcript.done "Can we go back to the last slide?" (confidence 0.9)
-  Note over P: confidence >= 0.6: no review needed
-  P->>S: POST /api/speak → ElevenLabs Flash, or Sign-Speak tts.1
-  S-->>P: MP3
-  P->>M: unmute, play the sentence, re-mute
-  M->>H: hears it from James's tile, sees the chat line
-```
-
-### Speech → sign (the Deaf participant follows along)
-
-```mermaid
-sequenceDiagram
-  autonumber
-  actor H as Hearing colleague
-  participant R as RemoteAudioCollector
-  participant S as Sign-Speak (realtime)
-  participant P as Firsthand panel
-  actor D as Deaf participant
-  H->>R: speaks in Meet
-  R->>S: meeting audio track (asr)
-  S-->>P: asr.transcript.delta (live caption)
-  S-->>P: asr.transcript.done "Revenue is up twelve percent."
-  P->>S: slg.render (our relay)
-  S-->>P: avatar video track + slg.render.started/done
-  P->>D: caption + avatar signing
-```
-
-**Why we relay ourselves:** Sign-Speak's v1 API has **no single "sign to speech" or "speech to sign" call**. The realtime session accepts only `slr`, `asr` and `slg`, and has no audio output. So Firsthand chains the steps. Another team reported the avatar signing recognised speech by itself, but the docs don't promise it. Firsthand relays every sentence, and if the avatar starts signing a sentence we didn't send, the `AUTO_SLG` detector switches our relay off so nothing is signed twice.
-
----
-
-## Three modes: live, clip, sample
-
-| Mode | When | Sign → text | Meeting captions | Avatar |
-|---|---|---|---|---|
-| **Live** (hands-free) | Default | Sign Activity Detection starts and stops realtime IRIS 5 over WebRTC; each sentence is read whole and spoken when you stop | Yes, realtime `asr` | Live avatar video |
-| **Clip** | **Automatic** if the live session can't connect (firewalls that block WebRTC, network errors). The panel says so. | Press Sign / Done: your signing is recorded as MP4, then `/api/recognize` → IRIS 5 REST, about 15–35 s (hands-free needs the live session) | Off | Rendered avatar clips (`/api/sign`) |
-| **Sample** | Web demo default, or the extension's settings | A recorded sample signer stands in for the camera; **IRIS 5 really reads it** | The demo colleagues' known lines | Real Sign-Speak avatar clips |
-
----
-
-## How it uses the Sign-Speak API
-
-| Need | Sign-Speak | Model |
-|---|---|---|
-| Keep the key off browsers | `POST /v1/realtime/client_secrets` (server) | n/a |
-| Live session | WebRTC `POST /v1/realtime/calls`, data channel `sign-speak-events`, betas `slr-continuous` and `sign-activity-detection` | n/a |
-| Hands-free start and stop | `slr.sign_activity_detection { enabled, autotrigger }`, events `sign_activity_detection.activity` | IRIS 5 Glance or higher (billed per connected minute) |
-| Signing → English, live | realtime `slr`: `slr.start/stop`, `slr.transcript.delta/done` | **IRIS 5 View** final, Glimpse interim |
-| Meeting audio → captions | realtime `asr`: `asr.transcript.delta/done` | `asr.1` |
-| Captions → avatar, live | realtime `slg`: `slg.render`, `slg.render.started/done` | `slg.3.md` |
-| Your words → the meeting | `POST /v1/audio/speech` (synchronous MP3), or ElevenLabs when `ELEVENLABS_API_KEY` is set | `tts.1` / `eleven_flash_v2_5` |
-| Signing → English, clip mode | `POST /v1/sign/translations` (inline base64) + polling | IRIS 5 Glance / View / Gaze |
-| Avatar clip, clip mode | `POST /v1/sign/generations` + polling | `slg.3.md` (720p) |
-
-Published median times from `slr.stop` to final text: Glimpse 0.86 s, Glance 1.91 s, **View 2.09 s**, Gaze 3.37 s. Firsthand reads whole sentences by default: Sign-Speak measures continuous mode (words locked while you sign) at a median 3.3 s per word and 4.1% lower BLEURT with Glance, so it is only used for *speak while I sign*. The browser console logs `[Firsthand signing] … text N s after you stopped` for each sentence. The default limit is **2 live sessions per account**; extra sessions wait in Sign-Speak's waiting room, and the panel shows the queue position.
-
----
-
-## Measured results
-
-All measured against the live Sign-Speak API on 19 Dec 2026 (details in [docs/RESEARCH.md](docs/RESEARCH.md#8-concrete-iris-5-recognition-results-19-dec-live-api)).
-
-| Input | Path | IRIS 5 output | Confidence | Time |
-|---|---|---|---|---|
-| Sign-Speak avatar signing "Can we go back to the last slide?" | `scripts/iris-check.mjs` | exact match | 0.98 | 19.6 s |
-| **Real human signer** (small crop of Sign-Speak's docs video) | same | "Hello, how are you feeling today? Tell me more about your plans for the weekend." (2 of 3 sentences) | 0.89 | 33.5 s |
-| Web demo sample signer | demo → `/api/recognize` → IRIS 5 | "Can we go back to the last slide?" | 0.90 | about 20 s |
-| **Extension in Chromium**, fake camera, live session unavailable → clip mode | camera → MP4 → IRIS 5 → review → `tts.1` → Meet mic | "This is the last slide. Can we go back to the last one?" (flagged low, for review) | 0.58 | 13.9 s after Done |
-
-Hands-free, checked against the live API: minting a session with `sign_activity_detection { enabled: true, autotrigger: true }`, continuous mode, Glance final and Glimpse interim returns a client secret (Sign-Speak accepts the config).
-
-Other checks:
-- **Hands-free, no keys:** in the end-to-end test (sample engine emitting Sign Activity Detection events), the sentence left the mic at 0.20 RMS with one unmute and no raised hand, and the chat line was posted (5 of 5 runs).
-- **Speech reaches the meeting:** measured on the far side of a real WebRTC connection, the mic track's level was 0.23 RMS while Firsthand spoke, against 0.0000024 otherwise.
-- **Accessibility:** axe-core reports **0 WCAG 2.2 AA violations** for the extension panel and the whole web demo.
-- **Finding:** Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"), so Firsthand records **MP4**.
-
-Measured on the hosted server (20 Dec): `/api/speak` took 1.2 s ("Yes.") to 3.6 s (121 characters) with Sign-Speak `tts.1`, which is why ElevenLabs Flash is used when configured. End-to-end live latency in a real Meet call has been confirmed working but not yet timed.
-
----
-
-## Server API
-
-| Route | Body | Returns |
-|---|---|---|
-| `GET /api/health` | n/a | `{ ok: true }` |
-| `POST /api/session` | `{ model?, handsFree?, avatar?, background? }` (only safe values are accepted) | `{ client_secret, expires_at, ice_servers, session }` for one realtime session (120 s to connect) |
-| `POST /api/speak` | `{ text, voice? }` (up to 600 characters) | `audio/mpeg` |
-| `POST /api/recognize?model=iris.5.glance` | raw `video/mp4` or `video/webm` (up to 25 MB) | `{ text, confidence, segments, model, seconds }` |
-| `POST /api/sign` | `{ text, avatar? }` | `{ url, duration }` (avatar clip) |
-
-Quota and rate errors (402, 429, 503, 504) are passed through so the UI can explain them; other upstream errors become 502.
-
-| Variable | Meaning |
+| Check | Result |
 |---|---|
-| `SIGN_SPEAK_API_KEY` | Sign-Speak secret key (`s8k_sk_…`). Without it, the demo is still served and the API answers 503. |
-| `ELEVENLABS_API_KEY` | Optional. Natural voices for the spoken English (ElevenLabs, `eleven_flash_v2_5`, fast). Without it, or if ElevenLabs fails, Sign-Speak `tts.1` speaks. `/api/health` shows which voice is in use. |
-| `ELEVENLABS_VOICE_FEMALE`, `ELEVENLABS_VOICE_MALE` | Optional exact ElevenLabs voice ids for the *Female* and *Male* voice settings. Without them, the server picks a female and a male voice from the account's default voices. |
-| `ELEVENLABS_MODEL` | Optional. Defaults to `eleven_flash_v2_5`. |
-| `ALLOWED_ORIGINS` | Extra web origins allowed to call the API (Meet and the demo's own origin are always allowed). |
-| `SIGN_SPEAK_AUTH_HEADER` | `x-api-key` sends the key in `X-API-Key` instead of `Authorization: Bearer`. |
-| `PORT` | Default 8787. |
+| From lowering your hands to speech, hands-free | About 2 to 4 seconds (21 Dec) |
+| A human signer, from a small, low-resolution clip | IRIS 5 got 2 of 3 sentences, with 0.89 confidence (19 Dec) |
+| Accessibility scan of the panel and demo (axe-core) | No WCAG 2.2 AA violations |
 
----
+The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Speak's avatar played through a fake camera, not from a person in a live call. IRIS 5 read that clip differently from run to run, so it shows speed, not accuracy.
 
 ## Accessibility
 
-| Token | Colour | Use |
-|---|---|---|
-| Text / background | `#0B0C0C` / `#FFFFFF` | 19.8:1 |
-| Primary | `#1D70B8` (hover `#003078`) | Sign button, links |
-| Focus | `#FFDD00` ring + `#0B0C0C` outline | GOV.UK focus style |
-| Alert | `#FFDD00` background, `#0B0C0C` text | "Telling the meeting you have something to say" |
-| Success / error | `#00703C` / `#D4351C` | messages |
-| Captions | white on `rgba(0,0,0,0.85)` | DCMP / FCC caption style |
-| Speakers | Okabe–Ito `#E69F00 #56B4E9 #009E73 #F0E442 #0072B2 #D55E00 #CC79A7` | always with the name |
+- Nothing depends on sound: every alert is visual.
+- Captions are 24 px by default and go from 18 to 40 px.
+- Everything works from the keyboard, with a clear focus ring and large buttons.
+- It follows your system's dark mode, high contrast and reduced motion settings.
+- Text is set in Atkinson Hyperlegible, a typeface made for legibility.
 
-- **Palette:** the GOV.UK Design System colours, where every text pair is WCAG AA or better.
-- **Type:** Atkinson Hyperlegible; captions are 24 px by default (18–40 px).
-- **Keyboard:** fully usable without a mouse (<kbd>Alt</kbd>+<kbd>S</kbd>, <kbd>Enter</kbd>, <kbd>Esc</kbd>), with targets of at least 44 px.
-- **Screen readers:** live regions for finished captions and status.
-- **Preferences:** `prefers-color-scheme` (dark theme), `prefers-contrast: more` (black and white), `prefers-reduced-motion`.
-- **Visual-first:** every alert is visual; nothing is sound-only for the Deaf user.
+## Privacy
 
-## Privacy and safety
+- Your camera and the meeting's sound go to Sign-Speak only while Firsthand is on. The words to be spoken go to the voice service.
+- Firsthand doesn't store video, audio or transcripts.
+- The Sign-Speak key stays on the server. The browser gets a key for one session only.
+- Sessions close after 10 minutes with no signing or speech, and after 60 minutes in all.
 
-- Camera video and meeting audio go to Sign-Speak only while Firsthand is on. The words to be spoken go to the voice service (ElevenLabs when configured, otherwise Sign-Speak `tts.1`). Firsthand stores no video, audio or transcripts.
-- A live session closes itself after 10 minutes with no signing or speech, and after 60 minutes in all; the web demo also closes it when its tab has been hidden for 2 minutes. The server refuses session requests without an `Origin` header and has a daily budget (`SESSIONS_PER_DAY`, `CLIPS_PER_DAY`).
-- The Sign-Speak secret key stays on the server. Browsers get one-session secrets that expire in 120 s if unused.
-- By default Firsthand speaks what IRIS 5 is confident of straight away (review is a setting); anything said can be corrected in one click, unsure sentences wait for the signer, and every line is attributed "via ASL" in the chat.
-- The extension only talks to Meet, Sign-Speak and the server address you set.
+## Limits
 
----
+- ASL and English only.
+- Recognition makes mistakes, more so with poor light or hands out of frame.
+- Sign-Speak allows two live sessions per account by default. Others wait in a queue, and the panel shows their place.
+- If Google changes Meet's page, the mute, chat and raise-hand helpers may stop working until they're updated.
+- If your network blocks live video connections, Firsthand switches to a backup mode. It takes about 15 to 35 seconds per sentence and can't hear the meeting.
 
-## Development and tests
+## If something doesn't work
+
+| Problem | Try this |
+|---|---|
+| No panel in Meet | Join the call first; it doesn't show in the waiting room. Reload the Meet tab if it was open when you installed Firsthand. |
+| The avatar isn't signing | Check that the icon shows **ON**. The avatar signs what other people say, not your own words. |
+| Colleagues don't hear you | Leave the call, reload the tab and join again, so Firsthand is there when Meet asks for the microphone. |
+| You don't hear your own voice | That's normal: it goes to the others. See *Testing alone* above. |
+| It reacts to movement that isn't signing | Press **Pause**, or turn off hands-free in settings and use <kbd>Alt</kbd>+<kbd>S</kbd>. |
+
+## Run it yourself
 
 ```bash
 npm ci
-npm run build                                  # dist/extension and dist/web-demo
-SIGN_SPEAK_API_KEY=s8k_sk_... npm start        # http://localhost:8787 (web demo + API)
-npm test                                       # unit tests (fake Sign-Speak API)
-npm run e2e                                    # Chromium end-to-end tests (server must be running)
-npm run smoke                                  # all end-to-end tests + real IRIS 5, against the hosted server
-npm run pack                                   # firsthand-extension.zip
+npm run build                               # dist/extension and dist/web-demo
+SIGN_SPEAK_API_KEY=s8k_sk_... npm start     # http://localhost:8787
+npm test                                    # 57 unit tests
+npx playwright install chromium             # once, before the next command
+npm run smoke                               # 7 browser tests against the hosted server, with real IRIS 5 (needs ffmpeg)
 ```
 
-**Unit tests** (Vitest, 57) cover:
-- server routes, origins, rate limits and error mapping
-- session config
-- the controller's sign and listen flows
-- relay de-duplication
-
-**End-to-end** (Playwright, real Chromium):
-- The **extension** loads against a mock Meet page that behaves like Meet: it asks for the mic, receives remote audio over WebRTC, and has Meet's button labels. The test asserts:
-  - real Sign-Speak speech leaves the mic over WebRTC
-  - Meet is unmuted and re-muted
-  - the hand goes up and down, and the chat line is posted
-  - captions and the avatar work
-  - zero axe-core violations
-- **`IRIS_CAM=clip.y4m`** adds two tests with a fake camera and **real IRIS 5**: push-to-sign (camera → text → review → speech into the mic), and hands-free on the shipped default settings, where nobody presses anything and Sign Activity Detection alone must start and finish the sentence.
-- **`npm run smoke`** needs no human and no local key: it builds the fake camera from the sample signer clip (framed by rest pauses with the hands out of frame), then runs every end-to-end test against the hosted server. Measured on 21 Dec 2026, hands-free: Sign Activity Detection reported the stop about 1.3 s after the hands dropped, IRIS 5 View's text came 0.3–1.8 s later, and the ElevenLabs voice was ready about 0.56 s after that. Signing stop to speech: about 2.2–3.7 s. IRIS 5's reading of the 2.85 s avatar clip varies between runs, so the tests check the pipeline, not its exact words.
-- The **web demo** test checks real IRIS 5 output (with `EXPECT_IRIS=1`), that audio actually played, and zero axe-core violations on the whole page.
-
-**Recognition check:** `node scripts/iris-check.mjs clip.mp4 --expect "what was signed"` prints the transcript, confidence, time and word overlap.
-
-CI (GitHub Actions) runs the type checks, unit tests, build and packaging on every push.
-
-## Project layout
-
 ```
-server/      Firsthand API (Hono on Node)
-shared/      Sign-Speak client, realtime + clip engines, controller, relay, audio, panel, theme
-extension/   MV3 Chrome extension for Google Meet (src/ and static/)
-web-demo/    Judge demo page (static/ and src/)
-scripts/     build, pack, icons, iris-check, realtime spike
-test/        unit/ (Vitest) and e2e/ (Playwright, mock Meet)
-docs/        RESEARCH, ARCHITECTURE, PLAN, DEMO-SCRIPT, SUBMISSION
+extension/   the Chrome extension
+shared/      the panel, the Sign-Speak session and the turn-taking logic
+server/      the small server that holds the API keys
+web-demo/    the website and browser demo
+test/        unit and browser tests
 ```
 
-## Limitations
-
-- ASL and English only (Sign-Speak's current languages).
-- Recognition can be wrong, especially with poor light or framing. With review off, sentences IRIS 5 is sure of are spoken as soon as you stop; **Correct** says a correction afterwards, and unsure words stop the flow and wait for review.
-- Sign Activity Detection is a Sign-Speak preview feature; how well it ignores non-signing movement in real meetings still needs testing.
-- Firsthand hooks Meet's page. A Meet redesign can break the hand, chat and mute helpers; the voice and the panel keep working.
-- Clip mode is slower (15–35 s) and has no live captions.
-- Sign-Speak allows 2 live sessions per account by default.
-- It's not a replacement for a qualified interpreter.
-
-## Troubleshooting
-
-| Symptom | Fix |
-|---|---|
-| No Firsthand panel in Meet | Make sure you have joined the call (not the lobby). Check that the extension is on in `chrome://extensions`, and that *Firsthand is on in Google Meet* is ticked in settings. Reload the Meet tab after installing. |
-| No sound in the web demo | Press **🔊 Test sound** first. If the panel shows **“Sound is blocked by the browser”**, click it. Check that the tab isn't muted (right-click the tab). The browser console shows `[Firsthand audio] path=…` for each line: `sign-speak` (normal), `prerendered` (the server's text-to-speech was down) or `browser-voice` (last resort). |
-| I don't hear my own voice in Meet | By design: your Firsthand voice goes into your Meet microphone, so the *other* participants hear it. To hear it yourself while testing alone, turn on *Also play my Firsthand voice on this computer* in settings (use headphones). |
-| Colleagues don't hear Firsthand | Turn the extension on *before* joining (it must hook the mic at join time); otherwise rejoin. Check the panel's message for a server or quota error. |
-| "…clip mode…" message | Your network blocks the live WebRTC session. Firsthand still works, just slower, and without live captions. |
-| "Waiting (#n)" | All live sessions on the account are busy; you're in Sign-Speak's waiting room. |
-| Low-confidence warning | Face the camera with good light and your hands in frame, then check the text before sending. |
-| Hands-free picks up movement that isn't signing | Press **Pause** while you aren't talking to the meeting, or turn hands-free off in settings and use <kbd>Alt</kbd>+<kbd>S</kbd>. |
-| Hands-free doesn't start | It needs the live session (it is off in clip mode) and IRIS 5 Glance or higher. Sign toward the camera, not to the side. |
-
-## Licence
-
-MIT. See [LICENSE](LICENSE).
+Firsthand is an entry to the [IRIS 5 Hackathon](https://www.sign-speak.com/hackathon). MIT licence, see [LICENSE](LICENSE).
