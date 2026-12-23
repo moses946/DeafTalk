@@ -5,7 +5,7 @@
 Firsthand is a Chrome extension for Deaf people who sign. You sign to your camera, [Sign-Speak's](https://www.sign-speak.com) IRIS 5 turns it into English, and your words are spoken into the call. When colleagues talk, an avatar signs what they say. They install nothing.
 
 > **Judges, start here**
-> - **In your browser, nothing to install:** https://deaftalk-hbc0.onrender.com/try.html (turn your sound on). The first load can take up to a minute while the free server wakes.
+> - **In your browser, nothing to install:** https://firsthand-74uy.onrender.com/try.html (turn your sound on). The first load can take up to a minute while the free server wakes.
 > - **In Google Meet:** [install the extension](#install), about 3 minutes.
 > - **Demo video:** _link added at submission_
 
@@ -31,7 +31,7 @@ Firsthand is for those meetings. It does not replace a qualified interpreter: fo
 
 ## Install
 
-You need Chrome or Edge 116 or newer, on a computer. The [website](https://deaftalk-hbc0.onrender.com/#install) has these steps with pictures.
+You need Chrome or Edge 116 or newer, on a computer. The [website](https://firsthand-74uy.onrender.com/#install) has these steps with pictures.
 
 1. Download `firsthand-extension.zip` from the website and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
@@ -117,7 +117,7 @@ The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Sp
 npm ci
 npm run build                               # dist/extension and dist/web-demo
 SIGN_SPEAK_API_KEY=s8k_sk_... npm start     # http://localhost:8787
-npm test                                    # 57 unit tests
+npm test                                    # 59 unit tests
 npx playwright install chromium             # once, before the next command
 npm run smoke                               # 7 browser tests against the hosted server, with real IRIS 5 (needs ffmpeg)
 ```

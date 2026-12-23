@@ -34,7 +34,7 @@ The bold lines are the English meaning. Sign them in natural ASL, not word for w
 ## Setup
 
 1. Use two computers, in separate rooms or with headphones on both.
-2. Open https://deaftalk-hbc0.onrender.com a minute before, to wake the server.
+2. Open https://firsthand-74uy.onrender.com a minute before, to wake the server.
 3. On the Signer's computer, set the name in Firsthand's settings and pin the icon. Use even light from the front, with face and hands in frame.
 4. Record both screens. Take the sound from the **Host's** computer, both its speakers and its microphone. That's where the Signer's Firsthand voice is heard. Mute the Signer's recording.
 5. Clap once on camera at the start so you can line up the two recordings.

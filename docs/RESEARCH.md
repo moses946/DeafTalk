@@ -102,7 +102,7 @@ Sources: Meet release notes; the add-ons overview, collaborate and publish guide
   - one unmute per spoken line
   - hand up and down, and the chat line
   - zero axe-core WCAG 2.2 AA violations
-- Deployed: https://deaftalk-hbc0.onrender.com (Render, free plan, auto-deploys `feat/deaftalk`).
+- Deployed: https://firsthand-74uy.onrender.com (Render, free plan, auto-deploys `main`).
 
 ## 8. Concrete IRIS 5 recognition results (19 Dec, live API)
 | Input | Path | IRIS 5 output | Confidence | Time |

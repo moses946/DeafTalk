@@ -1,7 +1,7 @@
 {
   "name": "firsthand",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Firsthand: a two-way ASL voice for Deaf participants in Google Meet, powered by Sign-Speak IRIS 5",
   "type": "module",
   "license": "MIT",

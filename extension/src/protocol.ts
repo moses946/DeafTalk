@@ -28,7 +28,7 @@ export interface ExtSettings {
 export const DEFAULT_SETTINGS: ExtSettings = {
   enabled: true,
   name: '',
-  serverUrl: 'https://deaftalk-hbc0.onrender.com',
+  serverUrl: 'https://firsthand-74uy.onrender.com',
   voice: 'default-female',
   announce: false,
   reviewBeforeSpeaking: false,
@@ -51,6 +51,8 @@ export function withDefaults(stored: Record<string, unknown>): ExtSettings {
   const s = { ...DEFAULT_SETTINGS, ...(stored as Partial<ExtSettings>) };
   if ('speakWhileSigning' in stored && !('speakEarly' in stored) && s.model === 'iris.5.glance') s.model = 'iris.5.view';
   delete (s as Record<string, unknown>).speakWhileSigning;
+  // The hosted server moved when DeafTalk became Firsthand.
+  if (/^https:\/\/deaftalk-hbc0\.onrender\.com\/?$/.test(s.serverUrl)) s.serverUrl = DEFAULT_SETTINGS.serverUrl;
   return s;
 }
 

@@ -15,7 +15,7 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const server = process.env.FIRSTHAND_SERVER ?? 'https://deaftalk-hbc0.onrender.com';
+const server = process.env.FIRSTHAND_SERVER ?? 'https://firsthand-74uy.onrender.com';
 const cam = join(mkdtempSync(join(tmpdir(), 'firsthand-cam-')), 'signer.y4m');
 
 const head = 'crop=220:130:(iw-220)/2:0,scale=-2:300,pad=640:480:(ow-iw)/2:40:color=0xB9BABA';

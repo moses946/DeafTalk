@@ -70,7 +70,7 @@ flowchart LR
 |---|---|
 | `https://meet.google.com/*` | Run the panel and the microphone hook in Meet |
 | `https://api.sign-speak.com/*` | Connect the realtime session |
-| `https://deaftalk-hbc0.onrender.com/*` | The hosted Firsthand server |
+| `https://firsthand-74uy.onrender.com/*` | The hosted Firsthand server |
 | `storage` | Settings |
 | `tabCapture` | Hear the meeting after a click on the icon |
 | `offscreen` | A hidden page that captures the sound and keeps playing it to the speakers |

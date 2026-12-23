@@ -50,11 +50,11 @@ Earlier work: the tab-capture approach follows a pattern from my earlier extensi
 
 ```text
 In your browser, nothing to install (1 minute):
-https://deaftalk-hbc0.onrender.com/try.html
+https://firsthand-74uy.onrender.com/try.html
 Sample mode needs no camera. Live mode uses yours. The first load can take up to a minute while the free server wakes.
 
 In Google Meet (about 3 minutes, Chrome or Edge 116+):
-1. Download and unzip the extension from https://deaftalk-hbc0.onrender.com/#install (steps with pictures).
+1. Download and unzip the extension from https://firsthand-74uy.onrender.com/#install (steps with pictures).
 2. Open chrome://extensions, turn on Developer mode, click Load unpacked and choose the folder.
 3. Enter your name in the settings page that opens, and click Save.
 4. Join a Meet call and click the Firsthand icon once. It shows ON.
@@ -88,7 +88,7 @@ We chose whole sentences over continuous mode because accuracy matters more when
 Public repository, with full history from 19 Dec 2026:
 https://github.com/moses946/firsthand
 
-Hosted demo: https://deaftalk-hbc0.onrender.com/try.html
+Hosted demo: https://firsthand-74uy.onrender.com/try.html
 
 Where Sign-Speak is used:
 - shared/src/session-config.ts: the realtime session (IRIS 5, asr, slg, Sign Activity Detection)
@@ -97,7 +97,7 @@ Where Sign-Speak is used:
 - shared/src/relay.ts: from meeting speech to the avatar
 - server/src/app.ts: client secrets and the REST backup
 
-Tests: 57 unit tests (npm test) and 7 browser tests (npm run smoke). Two browser tests play a clip of Sign-Speak's avatar signing through a fake camera to the real IRIS 5, and check that speech comes out of the microphone. In the 21 Dec run, speech started about 2 to 4 seconds after the hands went down.
+Tests: 59 unit tests (npm test) and 7 browser tests (npm run smoke). Two browser tests play a clip of Sign-Speak's avatar signing through a fake camera to the real IRIS 5, and check that speech comes out of the microphone. In the 21 Dec run, speech started about 2 to 4 seconds after the hands went down.
 
 Our API usage should show realtime sessions with slr, asr and slg, plus translations, generations and speech calls.
 ```
