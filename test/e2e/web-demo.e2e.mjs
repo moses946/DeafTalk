@@ -1,11 +1,11 @@
-// End-to-end test of the judge web demo in sample mode, served by a DeafTalk server on :8787.
+// End-to-end test of the judge web demo in sample mode, served by a Firsthand server on :8787.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
+const SERVER = process.env.FIRSTHAND_SERVER ?? 'http://localhost:8787';
 const PROXY = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined;
 
 // The browser's real autoplay rules apply here (no --autoplay-policy override): audio must be
@@ -13,13 +13,13 @@ const PROXY = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypas
 async function openDemo(browser) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const logs = [];
-  page.on('console', (m) => m.text().startsWith('[DeafTalk audio]') && logs.push(m.text()));
+  page.on('console', (m) => m.text().startsWith('[Firsthand audio]') && logs.push(m.text()));
   await page.goto(SERVER + '/try.html');
-  return { page, logs, panel: page.locator('deaftalk-panel') };
+  return { page, logs, panel: page.locator('firsthand-panel') };
 }
 
 async function signSample(page, panel) {
-  await panel.getByRole('button', { name: 'Start DeafTalk' }).click();
+  await panel.getByRole('button', { name: 'Start Firsthand' }).click();
   await panel.locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 15_000 });
   await panel.getByRole('button', { name: '🤟 Sign' }).click();
   await page.waitForTimeout(2000);
@@ -36,9 +36,9 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(SERVER + '/try.html');
-    const panel = page.locator('deaftalk-panel');
+    const panel = page.locator('firsthand-panel');
 
-    await panel.getByRole('button', { name: 'Start DeafTalk' }).click();
+    await panel.getByRole('button', { name: 'Start Firsthand' }).click();
     await panel.locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 10_000 });
 
     // Listen: a colleague speaks; captions appear and the avatar signs the real clip.

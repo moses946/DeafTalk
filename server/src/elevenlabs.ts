@@ -1,6 +1,6 @@
 /**
  * ElevenLabs text-to-speech: natural voices with low latency (Flash model). Used for the
- * voice DeafTalk speaks into the meeting when ELEVENLABS_API_KEY is set; Sign-Speak's tts.1
+ * voice Firsthand speaks into the meeting when ELEVENLABS_API_KEY is set; Sign-Speak's tts.1
  * stays as the fallback.
  *
  * Voices: ELEVENLABS_VOICE_FEMALE / ELEVENLABS_VOICE_MALE pick exact voices. Without them,

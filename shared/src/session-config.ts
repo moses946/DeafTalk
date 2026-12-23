@@ -1,5 +1,5 @@
 /**
- * Realtime session config for DeafTalk, built on the server when it mints a
+ * Realtime session config for Firsthand, built on the server when it mints a
  * Sign-Speak client secret. The browser can only choose from the safe options
  * below; everything else is fixed here.
  *

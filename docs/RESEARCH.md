@@ -1,4 +1,4 @@
-# DeafTalk research notes (19 Dec 2026)
+# Firsthand research notes (19 Dec 2026)
 
 ## 1. The hackathon
 - **IRIS 5 Hackathon** ("Build with Sign-Speak"): https://www.sign-speak.com/hackathon, rules at /hackathon/rules
@@ -44,7 +44,7 @@ Facts below come from the READMEs of other entrants. They are not yet checked ag
 | Caption QA | experimentt278-code/signback | Draft text is signed back to the signer for confirmation |
 | Creators | muse-gs32/signcaption | ASL video to SRT captions |
 | Families | lcbasu/our-words | Hearing parents of Deaf kids; IRIS grades their practice. Takes my "ASL coach" idea |
-| **Meetings / voice bridges** | **kartikey54/sign-on-call** | Deaf on-call engineers: realtime IRIS + live avatar + tab-audio captions + TTS to teammates. **Closest to DeafTalk, but it is a separate web app, not inside Meet** |
+| **Meetings / voice bridges** | **kartikey54/sign-on-call** | Deaf on-call engineers: realtime IRIS + live avatar + tab-audio captions + TTS to teammates. **Closest to Firsthand, but it is a separate web app, not inside Meet** |
 | Fun / art | signkabob/SL2A (ASL → painting), tkosa2/ASLWeatherApp (a bear signs the weather) | |
 | Outside this hackathon | JackTheMan0/signbridge (Grok hackathon: phone call to a pharmacy), aelamin25/sign-to-voice (Imperial: clinic) | |
 
@@ -112,4 +112,4 @@ Sources: Meet release notes; the add-ons overview, collaborate and publish guide
 | Web demo sample signer (360p re-encode) | demo → `/api/recognize` → IRIS 5 | "Can we go back to the last slide?" | 0.90 | about 20 s |
 | Extension in Chromium, fake camera looping the clip, live session unavailable → automatic clip mode | camera → MediaRecorder MP4 → `/api/recognize` → IRIS 5 → review → `tts.1` → Meet mic | "This is the last slide. Can we go back to the last one?" (the recording crossed the clip's loop point) | 0.58, flagged low in the UI | 13.9 s after "Done" |
 
-Finding: Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"). DeafTalk records **MP4** (Chrome supports `video/mp4;codecs=avc1`).
+Finding: Chrome's MediaRecorder **WebM** clips are rejected by IRIS 5 ("Could not measure the duration of the file"). Firsthand records **MP4** (Chrome supports `video/mp4;codecs=avc1`).

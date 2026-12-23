@@ -1,8 +1,8 @@
 {
-  "name": "deaftalk",
+  "name": "firsthand",
   "private": true,
-  "version": "0.2.1",
-  "description": "DeafTalk: a two-way ASL voice for Deaf participants in Google Meet, powered by Sign-Speak IRIS 5",
+  "version": "0.3.0",
+  "description": "Firsthand: a two-way ASL voice for Deaf participants in Google Meet, powered by Sign-Speak IRIS 5",
   "type": "module",
   "license": "MIT",
   "engines": {

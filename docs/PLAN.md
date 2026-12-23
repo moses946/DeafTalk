@@ -1,7 +1,7 @@
-# DeafTalk: agentic build plan (Chrome extension for Google Meet)
+# Firsthand: agentic build plan (Chrome extension for Google Meet)
 
 ## Context
-This is an IRIS 5 Hackathon entry (Sign-Speak). Submissions close **31 Dec 2026, 11:59 PM ET**. DeafTalk gives a Deaf participant a two-way voice in Google Meet:
+This is an IRIS 5 Hackathon entry (Sign-Speak). Submissions close **31 Dec 2026, 11:59 PM ET**. Firsthand gives a Deaf participant a two-way voice in Google Meet:
 - meeting speech is shown as live captions and a signing avatar
 - a 🤟 Sign button sends a "James has something to say" alert, then their signing is spoken into the call
 
@@ -35,9 +35,9 @@ This plan is run **by Claude, phase after phase, without stopping**. There are o
   - Chrome extension chosen.
 
 ## Judging criteria: how each one is earned
-| Criterion (weight) | What DeafTalk does for it | Proof in the submission |
+| Criterion (weight) | What Firsthand does for it | Proof in the submission |
 |---|---|---|
-| **Impact on the Deaf community (30%)** | Meetings are where Deaf workers are most left out: interpreters are booked days ahead, and captions don't let them *speak*. DeafTalk gives a voice and a turn signal ("James has something to say") in the tool millions already use, with no install for hearing colleagues. | Problem statement with sources in the README. The video opens with a Deaf user's own words. A "not a replacement for a qualified interpreter" note, and a link to book one. |
+| **Impact on the Deaf community (30%)** | Meetings are where Deaf workers are most left out: interpreters are booked days ahead, and captions don't let them *speak*. Firsthand gives a voice and a turn signal ("James has something to say") in the tool millions already use, with no install for hearing colleagues. | Problem statement with sources in the README. The video opens with a Deaf user's own words. A "not a replacement for a qualified interpreter" note, and a link to book one. |
 | **Technical implementation (25%)** | One realtime WebRTC session carrying sign recognition, speech recognition and the live avatar. Mic injection through a getUserMedia wrapper and WebAudio mixer. Tab capture. The key stays on the server with short-lived client secrets. The text relay, with the `AUTO_SLG` experiment on top. | ARCHITECTURE.md diagram, a measured latency table, CI with green unit and e2e tests, and the live smoke script output. |
 | **Innovation & creativity (20%)** | The first entry native to a meeting platform. A two-way turn-taking protocol (alert, hand raise, chat cue, chime). The signer reviews the text before it is spoken. "Speaking via ASL" voice attribution. | A comparison table against other approaches in the README. |
 | **Accessibility & UX (15%)** | WCAG 2.2 AA (AAA for text), the accessible palette below, Atkinson Hyperlegible, keyboard-only use, adjustable caption size and avatar speed, visual-first alerts (nothing sound-only), honours `prefers-reduced-motion` and `prefers-contrast`, a consent screen, and a review step before anything is spoken. | An axe-core automated audit in e2e (zero violations), a contrast table, and a keyboard walkthrough in DEMO-SCRIPT. |
@@ -66,7 +66,7 @@ Other rules:
 - Font is Atkinson Hyperlegible, captions 24 px by default (adjustable from 18 to 40 px), and targets of at least 44 × 44 px.
 - Status changes are announced in `aria-live` regions.
 
-## Repo layout (`/home/user/deaftalk`, TypeScript, npm workspaces)
+## Repo layout (`/home/user/firsthand`, TypeScript, npm workspaces)
 ```
 server/     Node (Hono): POST /api/session (mint client secret), POST /api/speak (MP3), rate limit, CORS allowlist
             runs locally, and deploys to Render (Render MCP) or as a Cloudflare Worker
@@ -115,7 +115,7 @@ docs/       RESEARCH.md, ARCHITECTURE.md (diagram), DEMO-SCRIPT.md, SUBMISSION.m
    - ARCHITECTURE diagram
    - a 3-minute demo script
    - SUBMISSION.md text
-   - a packaged `deaftalk-extension.zip`
+   - a packaged `firsthand-extension.zip`
 9. **Needs a person (you):** a real two-profile Meet test following the checklist in DEMO-SCRIPT.md, recording the video with a consenting Deaf signer, and submitting before 31 Dec, 11:59 PM ET.
 
 ## Verification

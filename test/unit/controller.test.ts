@@ -317,7 +317,7 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     expect(c.snap.turn).toBe('ready'); // paused: ignored
     await c.togglePause();
     expect(c.snap.paused).toBe(false);
-    emit({ type: 'deaftalk.fallback', reason: 'blocked' });
+    emit({ type: 'firsthand.fallback', reason: 'blocked' });
     expect(c.snap.handsFree).toBe(false);
     emit({ type: 'sign_activity_detection.activity', state: 'signing' });
     expect(c.snap.turn).toBe('ready');

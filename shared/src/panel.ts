@@ -1,5 +1,5 @@
 /**
- * The DeafTalk panel, in two parts: the meeting signed by the avatar (with the line it is
+ * The Firsthand panel, in two parts: the meeting signed by the avatar (with the line it is
  * signing), and you (the line being spoken for you, with Correct). Everything else appears
  * only while it is needed.
  * Rendered into a shadow root so the host page's styles cannot reach it, and vice versa.
@@ -43,8 +43,8 @@ export class Panel {
     mount: HTMLElement,
     private o: PanelOptions = {},
   ) {
-    this.host = document.createElement('deaftalk-panel');
-    this.host.setAttribute('data-deaftalk', '');
+    this.host = document.createElement('firsthand-panel');
+    this.host.setAttribute('data-firsthand', '');
     if (o.floating !== false) {
       Object.assign(this.host.style, { position: 'fixed', right: '16px', bottom: '96px', zIndex: '2147483646' });
     }
@@ -150,12 +150,12 @@ export class Panel {
     if ($.caption.textContent !== caption) $.caption.textContent = caption;
     // Screen readers get finished lines only, not every partial word.
     if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
-    // Fallback only: offered while nothing has been heard yet (DeafTalk normally hears Meet by itself).
+    // Fallback only: offered while nothing has been heard yet (Firsthand normally hears Meet by itself).
     $.hear.hidden = !s.canHearMeeting || s.hearingMeeting || !live || !!caption;
 
     // ---- Part 2: you. What is being said for you, and Correct. ----
     $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
-    $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start DeafTalk';
+    $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start Firsthand';
     $.you.hidden = !live;
 
     // State line: hands-free, with Pause.
@@ -261,9 +261,9 @@ function esc(s: string) {
 
 const TEMPLATE = /* html */ `
 <div class="dt-root">
-  <section class="dt-panel" role="region" aria-label="DeafTalk">
+  <section class="dt-panel" role="region" aria-label="Firsthand">
     <div class="dt-header">
-      <h2 class="dt-title">DeafTalk</h2>
+      <h2 class="dt-title">Firsthand</h2>
       <span class="dt-badge" data-el="badge" hidden></span>
       <span class="dt-status" data-el="status" data-turn="off">Off</span>
       <button class="dt-icon" data-el="settings" type="button" aria-label="Settings" title="Settings">⚙</button>
@@ -278,11 +278,11 @@ const TEMPLATE = /* html */ `
           </div>
           <p class="dt-captions" data-el="caption" aria-hidden="true" hidden></p>
         </div>
-        <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the DeafTalk icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
+        <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the Firsthand icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
       </section>
 
       <div data-el="connectRow" class="dt-actions">
-        <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start DeafTalk</button>
+        <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start Firsthand</button>
       </div>
 
       <section class="dt-you" data-el="you" aria-label="You" hidden>

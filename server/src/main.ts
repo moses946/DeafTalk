@@ -9,7 +9,7 @@ if (!apiKey) {
   console.warn('SIGN_SPEAK_API_KEY is not set: the web demo is served, and the API answers 503 until the key is added.');
 }
 const notConfigured = (): never => {
-  throw new SignSpeakError(503, 'not_configured', 'The DeafTalk server has no Sign-Speak key yet.');
+  throw new SignSpeakError(503, 'not_configured', 'The Firsthand server has no Sign-Speak key yet.');
 };
 const unconfigured: SignSpeak = {
   clientSecret: async () => notConfigured(),
@@ -51,4 +51,4 @@ const app = createApp({
 app.use('/*', serveStatic({ root: './dist/web-demo' }));
 
 const port = Number(process.env.PORT ?? 8787);
-serve({ fetch: app.fetch, port }, () => console.log(`DeafTalk server on http://localhost:${port}`));
+serve({ fetch: app.fetch, port }, () => console.log(`Firsthand server on http://localhost:${port}`));

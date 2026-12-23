@@ -1,6 +1,6 @@
 /** Messages between the page-world engine and the isolated-world bridge (window.postMessage). */
 
-export const TAG = '__deaftalk__';
+export const TAG = '__firsthand__';
 
 /** Omit that keeps a union a union. */
 export type Body<T> = T extends unknown ? Omit<T, 'tag' | 'dir'> : never;
@@ -16,7 +16,7 @@ export interface ExtSettings {
   /** Speak locked words in chunks while still signing (needs review off). Costs accuracy. */
   speakEarly: boolean;
   includeMic: boolean;
-  /** Also play DeafTalk's voice on this computer (for testing alone; use headphones). */
+  /** Also play Firsthand's voice on this computer (for testing alone; use headphones). */
   monitorOwnVoice: boolean;
   captionSize: number;
   model: 'iris.5.glance' | 'iris.5.view' | 'iris.5.gaze';

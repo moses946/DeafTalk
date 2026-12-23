@@ -18,5 +18,5 @@ jobs:
       - run: npm run pack
       - uses: actions/upload-artifact@v4
         with:
-          name: deaftalk-extension
-          path: deaftalk-extension.zip
+          name: firsthand-extension
+          path: firsthand-extension.zip

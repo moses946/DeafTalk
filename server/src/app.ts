@@ -1,5 +1,5 @@
 /**
- * DeafTalk API. Holds the Sign-Speak secret key; browsers and the extension
+ * Firsthand API. Holds the Sign-Speak secret key; browsers and the extension
  * only ever get short-lived realtime client secrets and finished MP3s.
  */
 import { Hono } from 'hono';
@@ -74,7 +74,7 @@ export function createApp(opts: AppOptions) {
   app.post('/api/session', async (c) => {
     // Sessions cost per minute: only browsers (the extension or the website) may start one.
     // Browsers send Origin on a POST, and Sec-Fetch-* headers on every request; scripts send neither.
-    if (!c.req.header('origin') && !c.req.header('sec-fetch-mode')) return c.json({ error: { code: 'origin_required', message: 'Sessions are started from the DeafTalk extension or website.' } }, 403);
+    if (!c.req.header('origin') && !c.req.header('sec-fetch-mode')) return c.json({ error: { code: 'origin_required', message: 'Sessions are started from the Firsthand extension or website.' } }, 403);
     if (!sessionLimit.take(clientId(c))) return c.json({ error: { code: 'rate_limited', message: 'Too many sessions, wait a minute.' } }, 429);
     if (!sessionBudget.take('all')) return overBudget(c);
     let body: SessionOptions = {};
@@ -112,7 +112,7 @@ export function createApp(opts: AppOptions) {
     if (opts.elevenlabs) {
       try {
         const mp3 = await opts.elevenlabs.speech(text, voice === 'default-male' ? 'male' : 'female');
-        return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-DeafTalk-Voice': 'elevenlabs' });
+        return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Firsthand-Voice': 'elevenlabs' });
       } catch (e) {
         // Never leave the signer silent: fall back to Sign-Speak's voice.
         console.warn('[speak] ElevenLabs failed, using Sign-Speak tts.1:', e instanceof Error ? e.message : e);
@@ -120,7 +120,7 @@ export function createApp(opts: AppOptions) {
     }
     try {
       const mp3 = await opts.signspeak.speech(text, voice);
-      return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-DeafTalk-Voice': 'sign-speak' });
+      return c.body(mp3, 200, { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'no-store', 'X-Firsthand-Voice': 'sign-speak' });
     } catch (e) {
       return upstream(c, e);
     }

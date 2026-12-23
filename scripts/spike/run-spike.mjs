@@ -1,5 +1,5 @@
 // Runs the realtime spike in headless Chromium with a fake camera (an ASL clip) and a fake
-// microphone (a spoken sentence), against a local DeafTalk server on :8787.
+// microphone (a spoken sentence), against a local Firsthand server on :8787.
 //
 //   node scripts/spike/run-spike.mjs <cam.y4m> <mic.wav> [--auto-slg-only]
 //

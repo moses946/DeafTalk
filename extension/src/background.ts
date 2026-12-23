@@ -1,5 +1,5 @@
 /**
- * Background service worker. It makes DeafTalk's network requests (the content script's
+ * Background service worker. It makes Firsthand's network requests (the content script's
  * page origin would subject them to mixed-content and private-network rules), opens the
  * settings page, only fetches URLs on the allowlist, and runs the meeting-audio capture
  * (toolbar icon -> chrome.tabCapture -> offscreen document -> the Meet tab).
@@ -10,9 +10,9 @@ chrome.runtime.onInstalled.addListener((d) => {
   if (d.reason === 'install') void chrome.runtime.openOptionsPage();
 });
 // ---- Hearing the meeting: chrome.tabCapture through an offscreen document ---------------
-// As in the Signvrse meeting capture extension: clicking DeafTalk's toolbar icon (or Alt+Shift+D)
+// As in the Signvrse meeting capture extension: clicking Firsthand's toolbar icon (or Alt+Shift+D)
 // on the Meet tab is the user gesture that lets Chrome capture that tab, with no picker.
-const CAPTURE_KEY = 'deaftalk-capture';
+const CAPTURE_KEY = 'firsthand-capture';
 
 async function capturedTab(): Promise<number | null> {
   const d = await chrome.storage.session.get(CAPTURE_KEY);
@@ -91,7 +91,7 @@ async function doFetch(req: FetchRequest): Promise<FetchResponse & { dataBase64?
     const body = req.bodyBase64 ? Uint8Array.from(atob(req.bodyBase64), (c) => c.charCodeAt(0)) : req.body;
     const res = await fetch(req.url, { method: req.method, headers: req.headers, body });
     const headers: Record<string, string> = {};
-    for (const h of ['location', 'content-type', 'x-deaftalk-voice']) {
+    for (const h of ['location', 'content-type', 'x-firsthand-voice']) {
       const v = res.headers.get(h);
       if (v) headers[h] = v;
     }

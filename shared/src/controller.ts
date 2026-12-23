@@ -1,5 +1,5 @@
 /**
- * DeafTalk controller: the turn-taking state machine shared by the Meet extension and the
+ * Firsthand controller: the turn-taking state machine shared by the Meet extension and the
  * web demo. It knows nothing about Meet or the DOM; the platform gives it adapters.
  *
  * Sign flow:   ready -> announcing/signing -> reviewing -> speaking -> ready
@@ -109,7 +109,7 @@ export interface Snapshot {
   soundBlocked: boolean;
   /** The last lines spoken to the meeting, newest last. */
   spoken: Array<{ id: number; text: string }>;
-  /** DeafTalk is hearing the meeting through a captured tab (for captions and the avatar). */
+  /** Firsthand is hearing the meeting through a captured tab (for captions and the avatar). */
   hearingMeeting: boolean;
   /** This platform can ask to hear the meeting (shows the "Hear the meeting" button). */
   canHearMeeting: boolean;
@@ -491,8 +491,8 @@ export class Controller {
       message: {
         kind: 'info',
         text: idle
-          ? `DeafTalk paused after ${Math.round(this.idleMs / 60_000)} minutes with no signing or speech. Press Start DeafTalk to continue.`
-          : `DeafTalk restarts its connection every ${Math.round(this.maxMs / 60_000)} minutes. Press Start DeafTalk to continue.`,
+          ? `Firsthand paused after ${Math.round(this.idleMs / 60_000)} minutes with no signing or speech. Press Start Firsthand to continue.`
+          : `Firsthand restarts its connection every ${Math.round(this.maxMs / 60_000)} minutes. Press Start Firsthand to continue.`,
       },
     });
   }
@@ -508,7 +508,7 @@ export class Controller {
     const s = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
     const parts = [`signed for ${s((end || now) - start)}`, end ? `text ${s(now - end)} after you stopped` : 'text before signing stopped'];
     if (typeof e.confidence === 'number') parts.push(`confidence ${e.confidence.toFixed(2)}`);
-    console.info(`[DeafTalk signing] ${parts.join(', ')}: "${text}" (${e.model ?? 'model?'})`);
+    console.info(`[Firsthand signing] ${parts.join(', ')}: "${text}" (${e.model ?? 'model?'})`);
     this.signTimes = { start: 0, end: 0 };
   }
 
@@ -625,13 +625,13 @@ export class Controller {
       case 'slg.render.done':
         this.set({ avatarText: '' });
         break;
-      case 'deaftalk.fallback':
+      case 'firsthand.fallback':
         this.set({
           clipMode: true,
           handsFree: false,
           message: {
             kind: 'info',
-            text: 'The live connection is not available here, so DeafTalk is in clip mode: use the Sign button (hands-free needs the live connection). IRIS 5 reads each clip in about 15–35 seconds, and meeting captions are off.',
+            text: 'The live connection is not available here, so Firsthand is in clip mode: use the Sign button (hands-free needs the live connection). IRIS 5 reads each clip in about 15–35 seconds, and meeting captions are off.',
           },
         });
         break;

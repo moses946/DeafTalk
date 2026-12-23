@@ -4,10 +4,10 @@
 // avatar render). The clip starts and ends mid-sign, so it is framed by rest pauses: 3 s before and
 // 10 s after of the signer's head and shoulders, hands out of frame, still facing the camera. That is
 // what lets Sign Activity Detection see the signing stop (a frozen raised hand reads as signing).
-// Runs against the hosted server unless DEAFTALK_SERVER is set. Uses a little Sign-Speak credit.
+// Runs against the hosted server unless FIRSTHAND_SERVER is set. Uses a little Sign-Speak credit.
 //
 //   npm run smoke                       # hosted server
-//   DEAFTALK_SERVER=http://localhost:8787 npm run smoke
+//   FIRSTHAND_SERVER=http://localhost:8787 npm run smoke
 //
 // Needs ffmpeg, and Playwright's Chromium (`npx playwright install chromium`).
 import { execFileSync, spawnSync } from 'node:child_process';
@@ -15,8 +15,8 @@ import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const server = process.env.DEAFTALK_SERVER ?? 'https://deaftalk-hbc0.onrender.com';
-const cam = join(mkdtempSync(join(tmpdir(), 'deaftalk-cam-')), 'signer.y4m');
+const server = process.env.FIRSTHAND_SERVER ?? 'https://deaftalk-hbc0.onrender.com';
+const cam = join(mkdtempSync(join(tmpdir(), 'firsthand-cam-')), 'signer.y4m');
 
 const head = 'crop=220:130:(iw-220)/2:0,scale=-2:300,pad=640:480:(ow-iw)/2:40:color=0xB9BABA';
 execFileSync('ffmpeg', [
@@ -43,6 +43,6 @@ for (let i = 0; i < 12; i++) {
 const files = readdirSync('test/e2e').filter((f) => f.endsWith('.e2e.mjs')).map((f) => join('test/e2e', f));
 const run = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-concurrency=1', ...files], {
   stdio: 'inherit',
-  env: { ...process.env, DEAFTALK_SERVER: server, IRIS_CAM: cam },
+  env: { ...process.env, FIRSTHAND_SERVER: server, IRIS_CAM: cam },
 });
 process.exit(run.status ?? 1);

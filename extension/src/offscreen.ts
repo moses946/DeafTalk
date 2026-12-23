@@ -1,6 +1,6 @@
 /**
  * Offscreen document: hears the Meet tab through chrome.tabCapture (as the Signvrse meeting
- * capture extension does), and streams it to DeafTalk in that tab as 16 kHz PCM.
+ * capture extension does), and streams it to Firsthand in that tab as 16 kHz PCM.
  *
  *  - tabCapture mutes the tab's own output, so this document plays the sound back to the
  *    speakers. It is a separate document, so its playback is not captured again.
@@ -51,7 +51,7 @@ async function start(streamId: string) {
   const source = ctx.createMediaStreamSource(stream);
   // 1. The user keeps hearing the meeting.
   source.connect(ctx.destination);
-  // 2. A copy, as samples, for DeafTalk in the tab.
+  // 2. A copy, as samples, for Firsthand in the tab.
   const tap = ctx.createScriptProcessor(CHUNK, 1, 1);
   const rate = ctx.sampleRate;
   tap.onaudioprocess = (e) => {

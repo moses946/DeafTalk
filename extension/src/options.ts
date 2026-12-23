@@ -39,7 +39,7 @@ form.addEventListener('submit', async (e) => {
   if (!(await chrome.permissions.contains({ origins: [origin] }))) {
     const granted = await chrome.permissions.request({ origins: [origin] }).catch(() => false);
     if (!granted) {
-      status.textContent = 'DeafTalk needs permission to reach that server address.';
+      status.textContent = 'Firsthand needs permission to reach that server address.';
       return;
     }
   }

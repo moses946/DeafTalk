@@ -1,5 +1,5 @@
 /**
- * The judge web demo: a pretend Meet call beside the real DeafTalk panel.
+ * The judge web demo: a pretend Meet call beside the real Firsthand panel.
  * Sample mode: a scripted engine with real Sign-Speak avatar clips and real TTS.
  * Live mode: the real Sign-Speak realtime session with the visitor's own camera.
  */
@@ -30,7 +30,7 @@ const youVideo = $<HTMLVideoElement>('you');
 const heard = $('heard');
 const tiles = [...document.querySelectorAll<HTMLElement>('.tile')];
 
-// Speech DeafTalk produces is played on this computer's speakers: here, you are the meeting.
+// Speech Firsthand produces is played on this computer's speakers: here, you are the meeting.
 const mixer = new MicMixer();
 mixer.setMicEnabled(false);
 mixer.setMonitor(true);
@@ -104,7 +104,7 @@ const platform: Platform = {
       setAudio: (t) => rt.setAudio(t),
       setVideo: (t) => rt.setVideo(t),
     };
-    return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
+    return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'firsthand.fallback', reason }), () => rt.state);
   },
   async mint() {
     return (await api('/api/session', { model: 'iris.5.view', handsFree: true })).json();
@@ -127,7 +127,7 @@ const platform: Platform = {
       try {
         audio = await (await api('/api/speak', { text, voice: 'default-male' })).arrayBuffer();
       } catch (e) {
-        console.warn('[DeafTalk audio] /api/speak failed:', e instanceof Error ? e.message : e);
+        console.warn('[Firsthand audio] /api/speak failed:', e instanceof Error ? e.message : e);
         if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
       }
     }
@@ -141,13 +141,13 @@ const platform: Platform = {
     }
     if (audio) {
       played.push(path === 'sign-speak' ? text : `${path}: ${text}`);
-      console.info(`[DeafTalk audio] path=${path} context=${mixer.state} text="${text}"`);
+      console.info(`[Firsthand audio] path=${path} context=${mixer.state} text="${text}"`);
       await mixer.play(audio);
       return;
     }
     // 3. Last resort: the browser's own voice (works only if primed by an earlier click).
     played.push(`browser-voice: ${text}`);
-    console.warn(`[DeafTalk audio] path=browser-voice text="${text}"`);
+    console.warn(`[Firsthand audio] path=browser-voice text="${text}"`);
     await browserVoice(text);
   },
   audioState: () => mixer.state,
@@ -262,7 +262,7 @@ $('test-sound').addEventListener('click', async () => {
 build();
 
 // A live session costs per minute and holds one of the account's few live slots: if this tab is
-// left in the background for two minutes, end it. Coming back shows "Start DeafTalk" again.
+// left in the background for two minutes, end it. Coming back shows "Start Firsthand" again.
 let hiddenTimer: ReturnType<typeof setTimeout> | undefined;
 document.addEventListener('visibilitychange', () => {
   clearTimeout(hiddenTimer);

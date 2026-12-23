@@ -54,7 +54,7 @@ describe('ElevenLabs voice', () => {
       });
       const res = await app.request('/api/speak', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'Hello there', voice: 'default-male' }) });
       expect(res.status).toBe(200);
-      expect(res.headers.get('x-deaftalk-voice')).toBe(failSpeech ? 'sign-speak' : 'elevenlabs');
+      expect(res.headers.get('x-firsthand-voice')).toBe(failSpeech ? 'sign-speak' : 'elevenlabs');
       expect(ss.calls.length).toBe(failSpeech ? 1 : 0);
     }
     const health = await createApp({ signspeak: createSignSpeak({ apiKey: 'x', baseUrl: 'https://fake/v1', fetch: fakeSignSpeak({}).fetch }), elevenlabs: createElevenLabs({ apiKey: 'k' }) }).request('/api/health');

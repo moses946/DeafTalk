@@ -11,7 +11,7 @@ function getPolicy() {
   policy = null;
   const tt = (globalThis as any).trustedTypes;
   if (tt?.createPolicy) {
-    for (const name of ['deaftalk', 'default', 'goog#html', 'dt-ui']) {
+    for (const name of ['firsthand', 'default', 'goog#html', 'dt-ui']) {
       try {
         policy = tt.createPolicy(name, { createHTML: (s: string) => s });
         break;

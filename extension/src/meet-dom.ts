@@ -1,7 +1,7 @@
 /**
  * Small, guarded helpers for Google Meet's page. Meet's markup changes without notice, so
  * every helper looks for accessible labels (which change less than class names), fails
- * quietly, and reports whether it worked. Nothing in DeafTalk depends on these succeeding:
+ * quietly, and reports whether it worked. Nothing in Firsthand depends on these succeeding:
  * the spoken announcement and the panel work without them.
  */
 
@@ -11,7 +11,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function buttonByLabel(re: RegExp): HTMLElement | null {
   return (
-    qa<HTMLElement>('button[aria-label], [role="button"][aria-label]').find((b) => re.test(b.getAttribute('aria-label') ?? '') && !b.closest('[data-deaftalk]')) ??
+    qa<HTMLElement>('button[aria-label], [role="button"][aria-label]').find((b) => re.test(b.getAttribute('aria-label') ?? '') && !b.closest('[data-firsthand]')) ??
     null
   );
 }
@@ -91,7 +91,7 @@ const UNMUTE_SETTLE_MS = 450;
 
 /**
  * Keep Meet's mic open between lines. Used when the real microphone is not in the mix, so an
- * open mic sends only silence and DeafTalk's voice, and lines start without an unmute delay.
+ * open mic sends only silence and Firsthand's voice, and lines start without an unmute delay.
  */
 export function setHoldMicOpen(on: boolean) {
   holdOpen = on;

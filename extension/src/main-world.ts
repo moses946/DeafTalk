@@ -2,9 +2,9 @@
  * Page-world content script for meet.google.com, run at document_start so the hooks are in
  * place before Meet asks for the microphone or opens its peer connections.
  *
- *  - getUserMedia hook: Meet's microphone becomes MicMixer(real mic + DeafTalk speech).
+ *  - getUserMedia hook: Meet's microphone becomes MicMixer(real mic + Firsthand speech).
  *  - RTCPeerConnection hook: other participants' audio is collected for captions.
- *  - Once the user is in a call, the DeafTalk panel is mounted.
+ *  - Once the user is in a call, the Firsthand panel is mounted.
  */
 import { MicMixer, PcmTrack, RemoteAudioCollector } from '../../shared/src/audio.ts';
 import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
@@ -17,12 +17,12 @@ import { TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBr
 
 declare global {
   interface Window {
-    __deaftalk?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; state?: string; text?: string; error?: string }[] };
+    __firsthand?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; state?: string; text?: string; error?: string }[] };
   }
 }
 
 (() => {
-  if (window.__deaftalk) return;
+  if (window.__firsthand) return;
 
   // ---- bridge to the isolated world --------------------------------------------------
   const send = (m: Body<ToBridge>) => window.postMessage({ tag: TAG, dir: 'to-bridge', ...m }, location.origin);
@@ -85,8 +85,8 @@ declare global {
   for (const type of ['pointerdown', 'keydown'] as const) {
     window.addEventListener(type, () => remote.resume(), { capture: true });
   }
-  const state: NonNullable<Window['__deaftalk']> = { mixer, remote };
-  window.__deaftalk = state;
+  const state: NonNullable<Window['__firsthand']> = { mixer, remote };
+  window.__firsthand = state;
 
   const md = navigator.mediaDevices;
   const origGUM = md.getUserMedia.bind(md);
@@ -95,7 +95,7 @@ declare global {
   /** The meeting's sound, from sharing this tab's audio (the fallback link in the panel). */
   let tabAudio: MediaStreamTrack | null = null;
   /**
-   * The meeting's sound from DeafTalk's toolbar icon: chrome.tabCapture in an offscreen
+   * The meeting's sound from Firsthand's toolbar icon: chrome.tabCapture in an offscreen
    * document (as the Signvrse meeting capture does), sent here as PCM. The preferred path.
    */
   let iconAudio: PcmTrack | null = null;
@@ -103,11 +103,11 @@ declare global {
   function onIconCapture(on: boolean, error?: string) {
     iconOn = on;
     const c = state.controller;
-    if (error) console.warn('[DeafTalk] tab capture failed:', error);
+    if (error) console.warn('[Firsthand] tab capture failed:', error);
     if (!c) return;
     if (on) {
       iconAudio ??= new PcmTrack();
-      // One click does it all: start DeafTalk if it isn't running yet.
+      // One click does it all: start Firsthand if it isn't running yet.
       if (c.snap.turn === 'off' || c.snap.turn === 'error') void c.connect();
       void c.useMeetingAudio(iconAudio.track);
     } else void c.useMeetingAudio(null);
@@ -129,7 +129,7 @@ declare global {
   };
 
   // Hook Meet's own peer connections, prototype-preserving so instanceof and Meet's feature
-  // checks keep working. DeafTalk's own Sign-Speak connection uses OrigPC, so it is never collected.
+  // checks keep working. Firsthand's own Sign-Speak connection uses OrigPC, so it is never collected.
   const OrigPC = window.RTCPeerConnection;
   const HookedPC = function (this: unknown, ...args: ConstructorParameters<typeof RTCPeerConnection>) {
     const inner = new OrigPC(...args);
@@ -144,7 +144,7 @@ declare global {
 
   function applySettings() {
     if (!settings) return;
-    // Without the real mic in the mix, an open Meet mic only carries DeafTalk's voice.
+    // Without the real mic in the mix, an open Meet mic only carries Firsthand's voice.
     meet.setHoldMicOpen(!settings.includeMic);
     mixer.setMicEnabled(settings.includeMic);
     mixer.setMonitor(!!settings.monitorOwnVoice);
@@ -167,7 +167,7 @@ declare global {
   }
 
   function errorOf(r: FetchResponse): string {
-    if (r.error) return r.error === 'blocked_url' ? 'DeafTalk server address is not set. Open settings.' : `Cannot reach the DeafTalk server (${r.error}).`;
+    if (r.error) return r.error === 'blocked_url' ? 'Firsthand server address is not set. Open settings.' : `Cannot reach the Firsthand server (${r.error}).`;
     try {
       return JSON.parse(r.text ?? '').error?.message ?? `HTTP ${r.status}`;
     } catch {
@@ -214,14 +214,14 @@ declare global {
   const platform: Platform = {
     createEngine(h: EngineHandlers): Engine {
       if (settings?.sampleMode) return (mockEngine = new MockEngine(h));
-      // Keep the last events on window.__deaftalk.events so a silent avatar can be diagnosed.
+      // Keep the last events on window.__firsthand.events so a silent avatar can be diagnosed.
       const logged: EngineHandlers = {
         ...h,
         onEvent: (e) => {
           const ev = (state.events ??= []);
           ev.push({ t: Date.now(), type: e.type, state: typeof e.state === 'string' ? e.state : undefined, text: typeof e.text === 'string' ? e.text.slice(0, 80) : undefined, error: e.error?.message });
           if (ev.length > 60) ev.shift();
-          if (e.type === 'error') console.warn('[DeafTalk] Sign-Speak error:', e.error);
+          if (e.type === 'error') console.warn('[Firsthand] Sign-Speak error:', e.error);
           h.onEvent(e);
         },
       };
@@ -239,7 +239,7 @@ declare global {
         setVideo: (t) => rt.setVideo(t),
       };
       // If the live session can't connect (firewall, network), fall back to clip mode.
-      return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'deaftalk.fallback', reason }), () => rt.state);
+      return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'firsthand.fallback', reason }), () => rt.state);
     },
     async mint(): Promise<MintedSession> {
       const r = await api('/api/session', { model: settings?.model, continuous: !!settings?.speakEarly && !settings?.reviewBeforeSpeaking, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });
@@ -275,7 +275,7 @@ declare global {
         if (tabAudio === audio) tabAudio = null;
         s.getTracks().forEach((t) => t.stop());
       });
-      console.info('[DeafTalk] hearing the meeting through the shared tab');
+      console.info('[Firsthand] hearing the meeting through the shared tab');
       return audio;
     },
     prefetch(text: string) {
@@ -292,7 +292,7 @@ declare global {
       const t0 = performance.now();
       await meet.withMicOn(async () => {
         const r = await fetching;
-        console.info(`[DeafTalk audio] ${r.headers?.['x-deaftalk-voice'] ?? 'voice'} ready after ${Math.round(performance.now() - t0)} ms (${text.length} chars)`);
+        console.info(`[Firsthand audio] ${r.headers?.['x-firsthand-voice'] ?? 'voice'} ready after ${Math.round(performance.now() - t0)} ms (${text.length} chars)`);
         if (!r.ok || !r.data) throw new Error(errorOf(r));
         if (chimeNext) {
           chimeNext = false;
@@ -332,7 +332,7 @@ declare global {
       // A tab capture, when there is one, already carries everyone; it wins.
       if (!tabAudio && !iconOn && controller.snap.turn !== 'off') void controller.setMeetingAudio(track);
     };
-    // Open Meet's mic once the session is ready (only DeafTalk's voice goes out on it), so the
+    // Open Meet's mic once the session is ready (only Firsthand's voice goes out on it), so the
     // first spoken line doesn't wait for, or get clipped by, an unmute.
     let micOpened = false;
     controller.subscribe((snap) => {
@@ -351,10 +351,10 @@ declare global {
     };
     window.addEventListener('pointerdown', unlock, { capture: true });
     window.addEventListener('keydown', unlock, { capture: true });
-    (window as any).__deaftalkMock = () => mockEngine;
+    (window as any).__firsthandMock = () => mockEngine;
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => mountWhenInCall().catch((e) => console.error('[DeafTalk] could not mount the panel:', e)));
-  else mountWhenInCall().catch((e) => console.error('[DeafTalk] could not mount the panel:', e));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => mountWhenInCall().catch((e) => console.error('[Firsthand] could not mount the panel:', e)));
+  else mountWhenInCall().catch((e) => console.error('[Firsthand] could not mount the panel:', e));
 
 })();

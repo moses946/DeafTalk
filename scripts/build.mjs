@@ -26,6 +26,6 @@ if (existsSync('web-demo/src/demo.ts')) {
   cpSync('web-demo/static', 'dist/web-demo', { recursive: true });
   writeFileSync('dist/web-demo/theme.css', theme);
   // The website offers the extension as a download, always the build that matches this server.
-  zipDir('dist/extension', 'dist/web-demo/deaftalk-extension.zip');
+  zipDir('dist/extension', 'dist/web-demo/firsthand-extension.zip');
 }
 console.log('built dist/extension and dist/web-demo');

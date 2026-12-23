@@ -1,6 +1,6 @@
-// End-to-end test of the DeafTalk extension in Chromium, against a mock Meet page.
+// End-to-end test of the Firsthand extension in Chromium, against a mock Meet page.
 //
-// Needs a DeafTalk server: DEAFTALK_SERVER (default http://localhost:8787, `npm start`). /api/speak
+// Needs a Firsthand server: FIRSTHAND_SERVER (default http://localhost:8787, `npm start`). /api/speak
 // there must work, because the tests check that real synthesized speech leaves the microphone track.
 // Most tests run the realtime session in sample mode (no camera recognition, no credits). With
 // IRIS_CAM set to a .y4m clip (see `npm run smoke`), two more tests run real IRIS 5 on it.
@@ -15,7 +15,7 @@ import { test } from 'node:test';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const EXT = resolve('dist/extension');
-const SERVER = process.env.DEAFTALK_SERVER ?? 'http://localhost:8787';
+const SERVER = process.env.FIRSTHAND_SERVER ?? 'http://localhost:8787';
 const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
 
 async function launch(settings = {}) {
@@ -53,10 +53,10 @@ async function launch(settings = {}) {
   return ctx;
 }
 
-const panel = (page) => page.locator('deaftalk-panel');
+const panel = (page) => page.locator('firsthand-panel');
 const maxRms = (levels, since) => Math.max(0, ...levels.filter((l) => l.t >= since).map((l) => l.rms));
 
-test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow shows captions', { timeout: 120_000 }, async () => {
+test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flow shows captions', { timeout: 120_000 }, async () => {
   const ctx = await launch();
   try {
     const page = await ctx.newPage();
@@ -65,10 +65,10 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     await page.evaluate(() => window.__join());
 
     // The hooks are installed and saw Meet's remote audio.
-    await page.waitForFunction(() => window.__deaftalk?.remote?.count > 0, null, { timeout: 10_000 });
+    await page.waitForFunction(() => window.__firsthand?.remote?.count > 0, null, { timeout: 10_000 });
 
     // The panel mounts once "in call".
-    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).getByRole('button', { name: 'Start Firsthand' }).click({ timeout: 15_000 });
     await panel(page).getByText('Ready', { exact: true }).waitFor({ timeout: 10_000 });
 
     // Baseline: with the real mic excluded, nothing (but fake-device noise) leaves the mic.
@@ -77,7 +77,7 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     await page.waitForTimeout(800);
     const quiet = maxRms(await page.evaluate(() => window.__levels), t0);
 
-    // Mute in Meet first: DeafTalk must unmute to speak.
+    // Mute in Meet first: Firsthand must unmute to speak.
     await page.getByRole('button', { name: 'Turn off microphone' }).click();
 
     // --- Sign flow
@@ -110,23 +110,23 @@ test('DeafTalk in (mock) Google Meet: sign flow speaks into the mic; listen flow
     const meetLog = await page.evaluate(() => window.__meetLog);
     console.log({ quiet, loud, meetLog });
     assert.ok(loud > 0.02 && loud > quiet * 4, `speech should leave the mic track (quiet ${quiet}, loud ${loud})`);
-    assert.ok(meetLog.includes('mic-on'), 'DeafTalk unmuted Meet to speak');
+    assert.ok(meetLog.includes('mic-on'), 'Firsthand unmuted Meet to speak');
     assert.ok(meetLog.includes('hand-down'), 'hand lowered after speaking');
     assert.ok(meetLog.some((e) => e === 'chat:James (via ASL): Can we go back to the previous slide?'), 'chat line posted');
-    // Real mic is not in the mix (includeMic off), so DeafTalk keeps Meet's mic open after speaking:
+    // Real mic is not in the mix (includeMic off), so Firsthand keeps Meet's mic open after speaking:
     // the next line starts without an unmute delay and its first words are not clipped.
     await page.waitForTimeout(1500);
     assert.ok((await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-on') > (await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-off'), 'mic stays open');
 
     // --- Listen flow (sample speech recognition)
-    await page.evaluate(() => window.__deaftalkMock().hear('Okay everyone, let us look at the numbers.', 1200));
+    await page.evaluate(() => window.__firsthandMock().hear('Okay everyone, let us look at the numbers.', 1200));
     await panel(page).locator('.dt-captions', { hasText: 'Okay everyone, let us look at the numbers.' }).waitFor({ timeout: 10_000 });
     await panel(page).locator('.dt-avatar-says', { hasText: /^Okay everyone/ }).waitFor({ timeout: 10_000 });
 
     // --- Accessibility: axe-core finds no violations in the panel.
     await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
     const violations = await page.evaluate(async () => {
-      const r = await window.axe.run(document.querySelector('deaftalk-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+      const r = await window.axe.run(document.querySelector('firsthand-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
       return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);
     });
     assert.deepEqual(violations, []);
@@ -144,17 +144,17 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     page.on('pageerror', (e) => console.error('[pageerror]', e.message));
     await page.goto('https://meet.google.com/abc-defg-hij');
     await page.evaluate(() => window.__join());
-    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).getByRole('button', { name: 'Start Firsthand' }).click({ timeout: 15_000 });
     await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 10_000 });
     await panel(page).getByText('Listening for signing').waitFor();
     await page.getByRole('button', { name: 'Turn off microphone' }).click(); // the signer keeps Meet muted
 
     const t0 = await page.evaluate(() => performance.now());
-    await page.evaluate(() => window.__deaftalkMock().simulateHandsFree('Can we go back to the last slide?'));
+    await page.evaluate(() => window.__firsthandMock().simulateHandsFree('Can we go back to the last slide?'));
     await panel(page).getByText('Signing detected').waitFor({ timeout: 5000 });
     await panel(page).locator('.dt-spoken li', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 20_000 });
     await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 });
-    // Real mic is not in the mix (includeMic off), so DeafTalk keeps Meet's mic open after speaking:
+    // Real mic is not in the mix (includeMic off), so Firsthand keeps Meet's mic open after speaking:
     // the next line starts without an unmute delay and its first words are not clipped.
     await page.waitForTimeout(1500);
     assert.ok((await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-on') > (await page.evaluate(() => window.__meetLog)).lastIndexOf('mic-off'), 'mic stays open');
@@ -165,7 +165,7 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     assert.ok(loud > 0.02, `speech left the mic (${loud})`);
     assert.ok(meetLog.includes('chat:James (via ASL): Can we go back to the last slide?'));
     assert.ok(!meetLog.includes('hand-up'), 'no hand raised by default');
-    assert.ok(meetLog.includes('mic-on'), 'DeafTalk unmuted Meet to speak');
+    assert.ok(meetLog.includes('mic-on'), 'Firsthand unmuted Meet to speak');
   } finally {
     await ctx.close();
   }
@@ -199,7 +199,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto('https://meet.google.com/abc-defg-hij');
     await page.evaluate(() => window.__join());
-    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).getByRole('button', { name: 'Start Firsthand' }).click({ timeout: 15_000 });
     await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 40_000 });
     const mode = await panel(page).locator('.dt-message').textContent().catch(() => '');
     console.log('mode message:', mode);
@@ -236,8 +236,8 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
 // Real hands-free recognition with the default settings: nobody presses anything. A fake camera
 // loops an ASL clip (IRIS_CAM, a .y4m with a still pause before and after the signing), Sign
 // Activity Detection must start and stop IRIS 5 by itself, and the sentence must be spoken into
-// the mic. Prints the measured delays from DeafTalk's own "[DeafTalk signing]" and
-// "[DeafTalk audio]" console lines.
+// the mic. Prints the measured delays from Firsthand's own "[Firsthand signing]" and
+// "[Firsthand audio]" console lines.
 test('extension hands-free with real IRIS 5 (default settings): signing -> spoken, with measured delay', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
@@ -263,13 +263,13 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     const page = await ctx.newPage();
     page.on('console', (m) => {
       const t = m.text();
-      if (/^\[DeafTalk (signing|audio)\]/.test(t)) logs.push(t);
+      if (/^\[Firsthand (signing|audio)\]/.test(t)) logs.push(t);
       if (m.type() === 'error') console.log('[page]', t);
     });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
     await page.goto('https://meet.google.com/abc-defg-hij');
     await page.evaluate(() => window.__join());
-    await panel(page).getByRole('button', { name: 'Start DeafTalk' }).click({ timeout: 15_000 });
+    await panel(page).getByRole('button', { name: 'Start Firsthand' }).click({ timeout: 15_000 });
     await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 40_000 });
     const t0 = await page.evaluate(() => performance.now());
 
@@ -278,7 +278,7 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     await line.waitFor({ timeout: 90_000 }).catch(async (e) => {
       const msg = await panel(page).locator('.dt-message').textContent().catch(() => '');
       const status = await panel(page).locator('.dt-status').textContent().catch(() => '');
-      const events = await page.evaluate(() => (window.__deaftalk?.events ?? []).map((x) => x.type).slice(-30));
+      const events = await page.evaluate(() => (window.__firsthand?.events ?? []).map((x) => x.type).slice(-30));
       throw new Error(`${e.message}\nstatus ${status}; message ${msg}; events ${JSON.stringify(events)}; logs ${JSON.stringify(logs)}`);
     });
     const text = (await line.textContent()).replace(/Correct$/, '').trim();
@@ -286,7 +286,7 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     const meetLog = await page.evaluate(() => window.__meetLog);
     console.log({ text, loud, logs, chat: meetLog.filter((e) => e.startsWith('chat:')) });
     assert.match(text, /[a-z]{2,}/i, 'IRIS 5 returned text (its reading of the avatar clip varies between runs)');
-    assert.ok(logs.some((l) => l.startsWith('[DeafTalk signing]') && /after you stopped/.test(l)), 'delay was measured from sign activity detection');
+    assert.ok(logs.some((l) => l.startsWith('[Firsthand signing]') && /after you stopped/.test(l)), 'delay was measured from sign activity detection');
     assert.ok(loud > 0.02, `the sentence was spoken into the mic (${loud})`);
     assert.ok(meetLog.includes(`chat:James (via ASL): ${text}`), 'chat line posted');
   } finally {

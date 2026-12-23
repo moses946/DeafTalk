@@ -1,12 +1,12 @@
-# DeafTalk architecture
+# Firsthand architecture
 
 ```mermaid
 flowchart LR
   subgraph Meet["Google Meet tab (Chrome extension)"]
     direction TB
-    GUM["getUserMedia hook<br/>Meet's mic = real mic + DeafTalk speech<br/>(MicMixer)"]
+    GUM["getUserMedia hook<br/>Meet's mic = real mic + Firsthand speech<br/>(MicMixer)"]
     PCM["PcmTrack<br/>the meeting's sound, rebuilt<br/>as a local track"]
-    UI["DeafTalk panel<br/>avatar + its caption · you + Correct"]
+    UI["Firsthand panel<br/>avatar + its caption · you + Correct"]
     CTRL["Controller<br/>turn-taking state machine"]
     RT["RealtimeSession<br/>(WebRTC)"]
     DOM["Meet helpers<br/>unmute · raise hand · chat"]
@@ -16,12 +16,12 @@ flowchart LR
     CTRL -- "voice MP3" --> GUM
     PCM -- "meeting audio track" --> RT
   end
-  ICON(["DeafTalk toolbar icon<br/>one click per meeting"])
+  ICON(["Firsthand toolbar icon<br/>one click per meeting"])
   BG["Extension background worker<br/>allowlisted fetch · tabCapture.getMediaStreamId"]
   OFF["Offscreen document<br/>captures the tab, plays it to the speakers,<br/>sends 16 kHz PCM"]
   ICON --> BG --> OFF
   OFF -- "PCM via the worker" --> PCM
-  SRV["DeafTalk server (Render)<br/>/api/session · /api/speak<br/>holds the secret key"]
+  SRV["Firsthand server (Render)<br/>/api/session · /api/speak<br/>holds the secret key"]
   SS[("Sign-Speak API")]
   PEOPLE(("Hearing colleagues"))
 
@@ -55,6 +55,6 @@ flowchart LR
 
 - **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Each sentence is spoken as soon as IRIS 5 finishes it; unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
 - **Attribution:** every spoken line starts with “<name>, via ASL:”, so nobody mistakes the synthetic voice for the person's own, or for an interpreter.
-- **Unmute only to speak:** many Deaf users keep Meet muted. DeafTalk unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
+- **Unmute only to speak:** many Deaf users keep Meet muted. Firsthand unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's two routes and Sign-Speak's call endpoints).
 - **Graceful degradation:** each Meet helper (hand, chat, mute) fails quietly. The spoken announcement and the panel work without them.

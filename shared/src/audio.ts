@@ -1,7 +1,7 @@
 /**
  * Audio plumbing.
  *
- * MicMixer: the microphone track Meet sends = real mic + DeafTalk's speech. Meet gets a
+ * MicMixer: the microphone track Meet sends = real mic + Firsthand's speech. Meet gets a
  * clone of the mixed track per getUserMedia call, so stopping one never breaks the mixer.
  *
  * RemoteAudioCollector: mixes every remote participant's audio into one track, which goes
@@ -56,7 +56,7 @@ export class MicMixer {
     return this.ctx.state;
   }
 
-  /** Current RMS level of DeafTalk's own speech (0..1), for tests and a speaking indicator. */
+  /** Current RMS level of Firsthand's own speech (0..1), for tests and a speaking indicator. */
   speechLevel(): number {
     this.meter.getFloatTimeDomainData(this.meterBuf);
     let s = 0;
@@ -78,7 +78,7 @@ export class MicMixer {
     this.micGain.gain.value = on ? 1 : 0;
   }
 
-  /** Also play DeafTalk's speech on this computer's speakers (used by the web demo). */
+  /** Also play Firsthand's speech on this computer's speakers (used by the web demo). */
   setMonitor(on: boolean) {
     this.monitor.gain.value = on ? 1 : 0;
   }

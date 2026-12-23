@@ -1,4 +1,4 @@
-/** A fake of the parts of the Sign-Speak v1 API that DeafTalk calls, as a fetch function. */
+/** A fake of the parts of the Sign-Speak v1 API that Firsthand calls, as a fetch function. */
 export interface FakeCall {
   method: string;
   path: string;

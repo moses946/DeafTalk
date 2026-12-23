@@ -2,15 +2,15 @@
 
 Each answer below is under the form's 1,000-character limit. The working copy, with the video plan and the pre-submit checklist, is the submission doc.
 
-**Project name:** DeafTalk
+**Project name:** Firsthand
 
-**Short description:** DeafTalk gives Deaf signers a two-way ASL voice inside Google Meet. They sign to their camera and IRIS 5 speaks their words into the call, while a Sign-Speak avatar signs what everyone else says.
+**Short description:** Firsthand gives Deaf signers a two-way ASL voice inside Google Meet. They sign to their camera and IRIS 5 speaks their words into the call, while a Sign-Speak avatar signs what everyone else says.
 
 ## What problem does it solve, and who is it for?
 
 Deaf people who sign are shut out of the place most work now happens: the video meeting. Meet, Zoom and Teams expect speech. A Deaf signer has to type in chat while the conversation moves on, or wait days for an interpreter that most meetings never get.
 
-DeafTalk is for Deaf and hard of hearing ASL users who work with hearing colleagues. It lives inside Google Meet, the tool they already use, and works in any meeting with no booking:
+Firsthand is for Deaf and hard of hearing ASL users who work with hearing colleagues. It lives inside Google Meet, the tool they already use, and works in any meeting with no booking:
 - Sign to your camera, hands-free. IRIS 5 reads it and your words are spoken into the call through your own Meet microphone, in a natural voice, with your name in chat.
 - Everything hearing colleagues say is signed by a live Sign-Speak avatar, with the line shown under it.
 - Anything said can be corrected in one click.
@@ -35,7 +35,7 @@ Prior work, disclosed: the tab-capture pattern follows my earlier Signvrse meeti
 
 - **Website, with the download and illustrated install steps:** https://deaftalk-hbc0.onrender.com
 - **No install:** https://deaftalk-hbc0.onrender.com/try.html (Sample mode needs no camera; Live mode uses your camera with IRIS 5)
-- **Extension:** download `deaftalk-extension.zip` from the website, unzip, `chrome://extensions` → Developer mode → Load unpacked. Join a Meet call and click the DeafTalk icon. Chrome or Edge 116+. No Sign-Speak key needed; free through 5 Jan 2027.
+- **Extension:** download `firsthand-extension.zip` from the website, unzip, `chrome://extensions` → Developer mode → Load unpacked. Join a Meet call and click the Firsthand icon. Chrome or Edge 116+. No Sign-Speak key needed; free through 5 Jan 2027.
 
 ## How is Sign-Speak's technology integrated?
 
