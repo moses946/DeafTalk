@@ -1,9 +1,9 @@
-// Builds the Chrome extension (dist/extension) and the judge web demo (dist/web-demo).
+// Builds the Chrome extension (dist/extension) and the website and browser demo (dist/web-demo).
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { zipDir } from './zip.mjs';
 
-const common = { bundle: true, target: 'chrome111', loader: { '.css': 'text' }, logLevel: 'warning', legalComments: 'none' };
+const common = { bundle: true, target: 'chrome111', loader: { '.css': 'text', '.svg': 'text' }, logLevel: 'warning', legalComments: 'none' };
 
 // --- extension
 mkdirSync('dist/extension/icons', { recursive: true });

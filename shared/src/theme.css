@@ -84,10 +84,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 8px 6px 14px;
+  padding: 6px 8px 6px 10px;
   cursor: grab;
   user-select: none;
 }
+.dt-logo { flex: none; width: 28px; height: 28px; margin-right: 2px; }
+.dt-logo svg { display: block; width: 100%; height: 100%; }
 .dt-title { font-weight: 700; font-size: 16px; flex: 1; margin: 0; }
 
 .dt-status {

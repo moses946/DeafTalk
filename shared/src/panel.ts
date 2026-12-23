@@ -8,6 +8,7 @@
  */
 import type { Controller, Snapshot } from './controller.ts';
 import themeCss from './theme.css';
+import logoSvg from '../../brand/icon-small.svg';
 import { setHTML } from './html.ts';
 
 export interface PanelOptions {
@@ -263,6 +264,7 @@ const TEMPLATE = /* html */ `
 <div class="dt-root">
   <section class="dt-panel" role="region" aria-label="Firsthand">
     <div class="dt-header">
+      <span class="dt-logo" aria-hidden="true">${logoSvg}</span>
       <h2 class="dt-title">Firsthand</h2>
       <span class="dt-badge" data-el="badge" hidden></span>
       <span class="dt-status" data-el="status" data-turn="off">Off</span>

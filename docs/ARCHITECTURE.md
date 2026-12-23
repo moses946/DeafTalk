@@ -48,7 +48,7 @@ flowchart LR
 ## Why a Chrome extension (and not the Meet Media API or a Meet add-on)
 
 - **Meet Media API:** receive-only (it cannot put a voice into the call), every participant must be in Google's Developer Preview, and it shuts down on 15 Jan 2027.
-- **Meet add-ons:** can't access meeting audio or send audio, need a Workspace account, and need Google review before judges could install one.
+- **Meet add-ons:** can't access meeting audio or send audio, need a Workspace account, and need Google review before anyone outside the workspace could install one.
 - **Extension:** hears the meeting by capturing the tab's sound (one click on the toolbar icon) and speaks through Meet's own microphone. Hearing colleagues install nothing.
 
 ## Design decisions
