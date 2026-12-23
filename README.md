@@ -182,6 +182,7 @@ The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Sp
 
 ## Privacy
 
+- Firsthand asks you to agree before it first uses your camera.
 - Your camera and the meeting's sound go to Sign-Speak only while Firsthand is on. The words to be spoken go to the voice service.
 - Firsthand doesn't store video, audio or transcripts.
 - The Sign-Speak key stays on the server. The browser gets a key for one session only.

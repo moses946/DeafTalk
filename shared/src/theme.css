@@ -250,3 +250,8 @@ kbd { font-family: inherit; border: 1px solid var(--dt-border); border-radius: 3
 .dt-pulse { animation: dt-pulse 1.2s ease-in-out infinite; }
 @keyframes dt-pulse { 50% { opacity: 0.55; } }
 .dt-hear { font-size: 14px; text-align: center; }
+
+.dt-consent { border: 1px solid var(--dt-border); border-radius: var(--dt-radius); padding: 10px 12px; font-size: 15px; }
+.dt-consent h3 { margin: 0; font-size: 16px; }
+.dt-consent ul { margin: 6px 0 10px; padding-left: 20px; }
+.dt-consent li { margin: 4px 0; }

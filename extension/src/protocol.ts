@@ -13,6 +13,8 @@ export interface ExtSettings {
   announce: boolean;
   reviewBeforeSpeaking: boolean;
   handsFree: boolean;
+  /** The user agreed to the privacy step in the panel. */
+  consented: boolean;
   /** Speak locked words in chunks while still signing (needs review off). Costs accuracy. */
   speakEarly: boolean;
   includeMic: boolean;
@@ -33,6 +35,7 @@ export const DEFAULT_SETTINGS: ExtSettings = {
   announce: false,
   reviewBeforeSpeaking: false,
   handsFree: true,
+  consented: false,
   speakEarly: false,
   includeMic: false,
   monitorOwnVoice: false,
@@ -78,7 +81,8 @@ export interface FetchResponse {
 export type ToBridge =
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'hello' }
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'fetch'; id: number; req: FetchRequest }
-  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'open-options' };
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'open-options' }
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'save-consent' };
 
 export type ToPage =
   | { tag: typeof TAG; dir: 'to-page'; kind: 'settings'; settings: ExtSettings }

@@ -490,3 +490,35 @@ describe('Controller session limits (cost and live-slot protection)', () => {
     expect(stopped()).toBe(1);
   });
 });
+
+describe('Controller: consent and clip mode', () => {
+  it('asks before first use: nothing starts until the user agrees', async () => {
+    const { c, calls } = setup({ consented: false });
+    let saved = 0;
+    (c as any).p.saveConsent = () => saved++;
+    await c.connect();
+    expect(c.snap.askConsent).toBe(true);
+    expect(calls).toEqual([]);
+    await c.answerConsent(false);
+    expect(c.snap.turn).toBe('off');
+    expect(saved).toBe(0);
+    await c.connect();
+    await c.answerConsent(true);
+    expect(saved).toBe(1);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('keeps the clip-mode explanation on screen once the clip session is ready', async () => {
+    const { c, emit } = setup();
+    emit({ type: 'firsthand.fallback', reason: 'blocked' });
+    (c as any).onSessionState('live');
+    expect(c.snap.message?.text).toMatch(/Backup mode/);
+  });
+
+  it('a new start leaves clip mode', async () => {
+    const { c, emit } = setup();
+    emit({ type: 'firsthand.fallback', reason: 'blocked' });
+    await c.connect();
+    expect(c.snap.clipMode).toBe(false);
+  });
+});

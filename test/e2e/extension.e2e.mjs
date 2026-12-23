@@ -18,7 +18,7 @@ const EXT = resolve('dist/extension');
 const SERVER = process.env.FIRSTHAND_SERVER ?? 'http://localhost:8787';
 const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
 
-async function launch(settings = {}) {
+async function launch(settings = {}, args = []) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
     channel: 'chromium', // the full headless browser, which can load extensions
@@ -29,6 +29,7 @@ async function launch(settings = {}) {
       '--use-fake-ui-for-media-stream',
       '--use-fake-device-for-media-stream',
       '--autoplay-policy=no-user-gesture-required',
+      ...args,
     ],
   });
   await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
@@ -44,6 +45,7 @@ async function launch(settings = {}) {
         reviewBeforeSpeaking: true,
         handsFree: false,
         includeMic: false,
+        consented: true,
         ...extra,
       }),
     [SERVER, settings],
@@ -171,6 +173,71 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
   }
 });
 
+test('first use: nothing starts until the user agrees, and the answer is remembered', { timeout: 60_000 }, async () => {
+  const ctx = await launch({ consented: false, handsFree: true });
+  try {
+    const page = await ctx.newPage();
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    const start = panel(page).getByRole('button', { name: 'Start Firsthand' });
+    const agree = panel(page).getByRole('button', { name: 'I agree, start' });
+    await start.click({ timeout: 15_000 });
+    await agree.waitFor();
+    await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
+    const violations = await page.evaluate(async () => (await window.axe.run(document.querySelector('firsthand-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] })).violations.map((v) => v.id));
+    assert.deepEqual(violations, []);
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'consent.png') });
+
+    await panel(page).getByRole('button', { name: 'Not now' }).click();
+    assert.equal(await panel(page).locator('.dt-status').textContent(), 'Off');
+    await start.click();
+    await agree.click();
+    await panel(page).getByText('Listening for signing').waitFor({ timeout: 10_000 });
+    const stored = await ctx.serviceWorkers()[0].evaluate(() => chrome.storage.sync.get('consented'));
+    assert.equal(stored.consented, true);
+  } finally {
+    await ctx.close();
+  }
+});
+
+// A strict network: HTTPS works, so Sign-Speak accepts the call, but no media ever connects.
+// Relay-only with no relay servers gives exactly that. Firsthand must switch to clip mode by itself.
+test('blocked live video: switches to clip mode and IRIS 5 still reads the signing', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
+  const ctx = await launch({ sampleMode: false, announce: false, handsFree: true }, [`--use-file-for-fake-video-capture=${process.env.IRIS_CAM}`]);
+  try {
+    await ctx.addInitScript(() => {
+      const PC = window.RTCPeerConnection;
+      window.RTCPeerConnection = class extends PC {
+        constructor() {
+          super({ iceServers: [], iceTransportPolicy: 'relay' });
+        }
+      };
+    });
+    const page = await ctx.newPage();
+    const calls = [];
+    ctx.on('response', (r) => r.url().endsWith('/v1/realtime/calls') && calls.push(r.status()));
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    const t0 = Date.now();
+    await panel(page).getByRole('button', { name: 'Start Firsthand' }).click({ timeout: 15_000 });
+    await panel(page).locator('.dt-message', { hasText: 'Backup mode' }).waitFor({ timeout: 45_000 });
+    await panel(page).locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 5_000 });
+    console.log({ switched_after_s: (Date.now() - t0) / 1000, call_status: calls });
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'clip-mode.png') });
+
+    await panel(page).getByRole('button', { name: '🤟 Sign' }).click();
+    await page.waitForTimeout(16_500); // one full loop of the fake camera's clip
+    await panel(page).getByRole('button', { name: /Done signing/ }).click();
+    const review = panel(page).getByRole('textbox', { name: 'Check before it is spoken' });
+    await review.waitFor({ timeout: 90_000 });
+    const text = await review.inputValue();
+    console.log({ text });
+    assert.match(text, /[a-z]{2,}/i, 'IRIS 5 read the recorded clip');
+  } finally {
+    await ctx.close();
+  }
+});
+
 // Real recognition through the extension: a fake camera plays an ASL clip (IRIS_CAM, a .y4m),
 // sample mode is off, and IRIS 5 must read it. Where the live session can't connect (as in a
 // sandbox), this also proves the automatic fallback to clip mode.
@@ -192,7 +259,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
     await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
     let [sw] = ctx.serviceWorkers();
     sw ??= await ctx.waitForEvent('serviceworker');
-    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false, reviewBeforeSpeaking: true, handsFree: false }), SERVER);
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, sampleMode: false, announce: false, reviewBeforeSpeaking: true, handsFree: false, consented: true }), SERVER);
     for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
     const page = await ctx.newPage();
     page.on('console', (m) => m.type() === 'error' && console.log('[page]', m.text()));
@@ -257,8 +324,8 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     await ctx.route('https://meet.google.com/**', (r) => r.fulfill({ contentType: 'text/html', body: MOCK }));
     let [sw] = ctx.serviceWorkers();
     sw ??= await ctx.waitForEvent('serviceworker');
-    // Only the name and server: every other setting is the shipped default.
-    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server }), SERVER);
+    // Only the name, server and privacy answer: every other setting is the shipped default.
+    await sw.evaluate((server) => chrome.storage.sync.set({ name: 'James', serverUrl: server, consented: true }), SERVER);
     for (const p of ctx.pages()) if (p.url().startsWith('chrome-extension://')) await p.close();
     const page = await ctx.newPage();
     page.on('console', (m) => {

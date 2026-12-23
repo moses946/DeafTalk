@@ -61,6 +61,8 @@ export class Panel {
   private wire() {
     const { $, c } = this;
     $.connect.addEventListener('click', () => void c.connect());
+    $.agree.addEventListener('click', () => void c.answerConsent(true));
+    $.decline.addEventListener('click', () => void c.answerConsent(false));
     $.hearBtn.addEventListener('click', () => void c.hearMeeting());
     $.sign.addEventListener('click', () => this.toggleSign());
     $.speak.addEventListener('click', () => void c.submit(($.review as HTMLTextAreaElement).value));
@@ -139,7 +141,7 @@ export class Panel {
       video.removeAttribute('src');
       video.srcObject = s.avatar;
       video.play().catch(() => {});
-    }
+    } else if (!s.avatar && video.srcObject) video.srcObject = null;
     $.avatarEmpty.hidden = !!(s.avatar || s.avatarClip);
     $.avatarEmpty.textContent =
       s.turn === 'waiting' ? 'Waiting for a free interpreter slot…' : s.turn === 'connecting' ? 'Connecting…' : 'The signing avatar appears here.';
@@ -152,10 +154,17 @@ export class Panel {
     // Screen readers get finished lines only, not every partial word.
     if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
     // Fallback only: offered while nothing has been heard yet (Firsthand normally hears Meet by itself).
-    $.hear.hidden = !s.canHearMeeting || s.hearingMeeting || !live || !!caption;
+    $.hear.hidden = !s.canHearMeeting || s.clipMode || s.hearingMeeting || !live || !!caption;
 
     // ---- Part 2: you. What is being said for you, and Correct. ----
-    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error');
+    $.consent.hidden = !s.askConsent;
+    $.meeting.hidden = s.askConsent;
+    if (s.askConsent && !prev?.askConsent) {
+      // The toolbar icon can ask while the panel is minimized: open it, so the question is seen.
+      if (this.root.querySelector('.dt-minimized')) $.minimize.click();
+      $.agree.focus();
+    }
+    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error') || s.askConsent;
     $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start Firsthand';
     $.you.hidden = !live;
 
@@ -272,7 +281,7 @@ const TEMPLATE = /* html */ `
       <button class="dt-icon" data-el="minimize" type="button" aria-expanded="true" aria-label="Hide panel" title="Hide">–</button>
     </div>
     <div class="dt-body">
-      <section class="dt-meeting" aria-label="The meeting, signed">
+      <section class="dt-meeting" data-el="meeting" aria-label="The meeting, signed">
         <div class="dt-stage">
           <div class="dt-avatar-wrap">
             <video class="dt-avatar" data-el="avatar" muted playsinline aria-label="Signing avatar"></video>
@@ -281,6 +290,19 @@ const TEMPLATE = /* html */ `
           <p class="dt-captions" data-el="caption" aria-hidden="true" hidden></p>
         </div>
         <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the Firsthand icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
+      </section>
+
+      <section class="dt-consent" data-el="consent" aria-labelledby="dt-consent-title" hidden>
+        <h3 id="dt-consent-title">Before you start</h3>
+        <ul>
+          <li>While Firsthand is on, your camera and the meeting's sound go to Sign-Speak. The words you sign go to a voice service, ElevenLabs or Sign-Speak.</li>
+          <li>AI turns your signing into English and speaks it as you. It can be wrong. You can correct a line, or choose in settings to check each one first.</li>
+          <li>Tell the others in the call that you're using it.</li>
+        </ul>
+        <div class="dt-actions">
+          <button class="dt-btn dt-btn-primary" data-el="agree" type="button">I agree, start</button>
+          <button class="dt-btn" data-el="decline" type="button">Not now</button>
+        </div>
       </section>
 
       <div data-el="connectRow" class="dt-actions">

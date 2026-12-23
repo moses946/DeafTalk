@@ -52,6 +52,8 @@ export interface Platform {
   chime?(): Promise<void>;
   raiseHand?(up: boolean): void | Promise<void>;
   postChat?(text: string): void | Promise<void>;
+  /** Remember that the user agreed to the privacy step (asked once). */
+  saveConsent?(): void;
 }
 
 export interface Settings {
@@ -62,6 +64,8 @@ export interface Settings {
   autoSlg: AutoSlg;
   /** Speak locked words in chunks while the user is still signing (default on; needs review off). */
   speakWhileSigning?: boolean;
+  /** false: ask the user to agree before the camera is first used. undefined: this platform doesn't ask. */
+  consented?: boolean;
 }
 
 export type TurnState = 'off' | 'connecting' | 'waiting' | 'ready' | 'signing' | 'reviewing' | 'speaking' | 'error';
@@ -95,6 +99,8 @@ export interface Snapshot {
   sampleText: boolean;
   /** Speech is playing into the meeting (runs alongside signing). */
   speaking: boolean;
+  /** The privacy step is open, waiting for the user to agree. */
+  askConsent: boolean;
   /** The words being spoken into the meeting right now ('' when quiet). */
   nowSpeaking: string;
   /** Sign activity detection currently sees the user signing. */
@@ -145,6 +151,7 @@ export class Controller {
     clipMode: false,
     sampleText: false,
     speaking: false,
+    askConsent: false,
     nowSpeaking: '',
     signerActive: false,
     handsFree: false,
@@ -217,7 +224,11 @@ export class Controller {
 
   async connect() {
     if (this.snap.turn !== 'off' && this.snap.turn !== 'error') return;
-    this.set({ turn: 'connecting', message: null });
+    if (this.settings.consented === false) {
+      this.set({ askConsent: true });
+      return;
+    }
+    this.set({ turn: 'connecting', message: null, clipMode: false });
     try {
       const camera = await this.p.getCamera();
       this.camera = camera;
@@ -228,6 +239,15 @@ export class Controller {
     }
     // Meeting audio may have appeared while the session was starting.
     await this.engine.setAudio(this.p.meetingAudio());
+  }
+
+  /** The user's answer to the privacy step. Agreeing starts Firsthand. */
+  async answerConsent(agree: boolean) {
+    this.set({ askConsent: false });
+    if (!agree) return;
+    this.settings.consented = true;
+    this.p.saveConsent?.();
+    await this.connect();
   }
 
   /**
@@ -469,7 +489,8 @@ export class Controller {
       this.liveSince = this.lastActivity = this.now();
       clearInterval(this.limitTimer);
       this.limitTimer = setInterval(() => void this.checkLimits(), 30_000);
-      this.set({ turn: 'ready', queuePosition: null, message: null });
+      // Keep the explanation of clip mode: it arrives just before the session is ready.
+      this.set({ turn: 'ready', queuePosition: null, message: this.snap.clipMode ? this.snap.message : null });
       this.refreshHandsFree();
     } else if (s === 'ended') this.set({ turn: 'off', message: d && d !== 'hung_up' ? { kind: 'error', text: `Session ended: ${String(d)}` } : null });
     else if (s === 'error') this.set({ turn: 'error', message: { kind: 'error', text: String(d ?? 'Connection problem') } });
@@ -629,9 +650,10 @@ export class Controller {
         this.set({
           clipMode: true,
           handsFree: false,
+          avatar: null, // the live session's video never arrived
           message: {
             kind: 'info',
-            text: 'The live connection is not available here, so Firsthand is in clip mode: use the Sign button (hands-free needs the live connection). IRIS 5 reads each clip in about 15–35 seconds, and meeting captions are off.',
+            text: 'Backup mode: the live connection isn’t working. Press Sign, sign, then Done. Each sentence takes about 15 to 35 seconds, and the meeting can’t be signed to you.',
           },
         });
         break;

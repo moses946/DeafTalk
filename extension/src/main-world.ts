@@ -158,6 +158,7 @@ declare global {
     handsFree: s.handsFree,
     autoSlg: s.autoSlg,
     speakWhileSigning: s.speakEarly,
+    consented: s.consented,
   });
 
   // ---- platform for the controller ------------------------------------------------------
@@ -309,6 +310,7 @@ declare global {
     },
     raiseHand: (up) => void meet.raiseHand(up),
     postChat: (t) => void meet.postChat(t),
+    saveConsent: () => send({ kind: 'save-consent' }),
   };
 
   // ---- mount the panel when the user is in a call ---------------------------------------

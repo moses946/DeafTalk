@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS, withDefaults, type ExtSettings } from './protocol.ts';
+import { withDefaults, type ExtSettings } from './protocol.ts';
 
 const form = document.getElementById('form') as HTMLFormElement;
 const status = document.getElementById('status')!;
@@ -44,7 +44,8 @@ form.addEventListener('submit', async (e) => {
     }
   }
   const s: ExtSettings = {
-    ...DEFAULT_SETTINGS,
+    // Start from what is stored, so things with no field here (the privacy answer) are kept.
+    ...withDefaults(await chrome.storage.sync.get(null)),
     name,
     serverUrl,
     voice: field('voice').value as ExtSettings['voice'],

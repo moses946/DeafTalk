@@ -165,13 +165,17 @@ export class FallbackEngine implements Engine {
   }
 
   async start(o: Parameters<Engine['start']>[0]) {
+    this.active = this.primary; // a new start tries the live session again
     try {
       await this.primary.start(o);
       const end = Date.now() + this.connectTimeoutMs;
-      // 'waiting' is the account's waiting room: legitimate, keep waiting for it.
+      // 'waiting' only comes from Sign-Speak over the open connection (the account's waiting
+      // room), so the network works: keep waiting there. Still 'connecting' means no media yet.
       while (!['live', 'waiting'].includes(this.primaryState())) {
-        if (this.primaryState() === 'error' || Date.now() > end) throw new Error('the live connection did not start');
-        await new Promise((r) => setTimeout(r, 250));
+        const state = this.primaryState();
+        if (state === 'off') return; // the user stopped it while it was connecting
+        if (state === 'error' || state === 'ended' || Date.now() > end) throw new Error('the live connection did not start');
+        await new Promise((r) => setTimeout(r, Math.min(250, this.connectTimeoutMs)));
       }
     } catch (e) {
       await this.primary.stop().catch(() => {});

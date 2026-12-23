@@ -45,6 +45,7 @@ window.addEventListener('message', (ev) => {
   if (!m || m.tag !== TAG || m.dir !== 'to-bridge') return;
   if (m.kind === 'hello') void load();
   if (m.kind === 'open-options') void chrome.runtime.sendMessage({ kind: 'open-options' });
+  if (m.kind === 'save-consent') void chrome.storage.sync.set({ consented: true });
   if (m.kind === 'fetch') {
     void doFetch(m.req).then((res) => {
       const msg: ToPage = { tag: TAG, dir: 'to-page', kind: 'fetch-result', id: m.id, res };
