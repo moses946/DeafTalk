@@ -255,3 +255,8 @@ kbd { font-family: inherit; border: 1px solid var(--dt-border); border-radius: 3
 .dt-consent h3 { margin: 0; font-size: 16px; }
 .dt-consent ul { margin: 6px 0 10px; padding-left: 20px; }
 .dt-consent li { margin: 4px 0; }
+
+.dt-pending { border: 3px solid var(--dt-text); border-radius: var(--dt-radius); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; }
+.dt-pending p { margin: 0; }
+.dt-pending-label { display: block; font-weight: 700; font-size: 14px; }
+.dt-consent a { color: var(--dt-primary); }

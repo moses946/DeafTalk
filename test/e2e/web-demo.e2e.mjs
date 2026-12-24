@@ -27,7 +27,7 @@ async function signSample(page, panel) {
 }
 
 test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
-  const browser = await chromium.launch({
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
     args: ['--autoplay-policy=no-user-gesture-required'],
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
   });
@@ -67,9 +67,10 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     const heard = await page.locator('#heard li').allTextContents();
     console.log('heard:', heard);
-    assert.equal(heard.length, 1, 'no announcement by default');
-    assert.match(heard[0], /^🔊 .*slide/i);
-    if (process.env.EXPECT_IRIS) assert.match(heard[0], /go back to the last slide/i);
+    assert.equal(heard.length, 2);
+    assert.match(heard[0], /James is signing/);
+    assert.match(heard[1], /^🔊 .*slide/i);
+    if (process.env.EXPECT_IRIS) assert.match(heard[1], /go back to the last slide/i);
     // Sound really played: Sign-Speak audio (not the browser voice), at a real level.
     const played = await page.evaluate(() => window.__demo.played);
     const peak = await page.evaluate(() => window.__demo.peak());
@@ -92,7 +93,7 @@ test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', 
 
 
 test('web demo audio: Test sound, and speech when /api/speak is down (pre-rendered Sign-Speak clip)', { timeout: 120_000 }, async () => {
-  const browser = await chromium.launch({ proxy: PROXY });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, proxy: PROXY });
   try {
     const { page, logs, panel } = await openDemo(browser);
     // Test sound plays straight from the click.
@@ -120,7 +121,7 @@ test('web demo audio: Test sound, and speech when /api/speak is down (pre-render
 });
 
 test('web demo audio: when the browser blocks sound, a "turn it on" button appears and plays the line', { timeout: 120_000 }, async () => {
-  const browser = await chromium.launch({ proxy: PROXY });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, proxy: PROXY });
   try {
     const { page, panel } = await openDemo(browser);
     await signSample(page, panel);

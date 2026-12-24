@@ -44,7 +44,7 @@ describe('Controller sign flow', () => {
 
     await c.beginSign();
     expect(calls).toContain('slr.start');
-    expect(spoken).toEqual(['James has something to say.']);
+    expect(spoken).toEqual(['James is signing.']);
     expect(hand).toEqual([true]);
     expect(c.snap.turn).toBe('signing');
 
@@ -289,21 +289,19 @@ describe('Controller hands-free (sign activity detection, no review)', () => {
     (c as any).now = () => t;
     await c.connect();
     emit({ type: 'sign_activity_detection.activity', state: 'signing' });
-    await tick();
-    await tick();
+    await new Promise((r) => setTimeout(r, 330)); // announced once signing has gone on for a moment
     emit({ type: 'slr.transcript.done', text: 'Quick question.', confidence: 0.9 });
     await tick();
     emit({ type: 'sign_activity_detection.activity', state: 'signing' });
     emit({ type: 'slr.transcript.done', text: 'About the budget.', confidence: 0.9 });
     await tick();
     await tick();
-    expect(spoken).toEqual(['James has something to say.', 'James, via ASL: Quick question.', 'About the budget.']);
+    expect(spoken).toEqual(['James is signing.', 'James, via ASL: Quick question.', 'About the budget.']);
     expect(hand).toEqual([true]);
     t += 31_000; // a new turn later on is announced again
     emit({ type: 'sign_activity_detection.activity', state: 'signing' });
-    await tick();
-    await tick();
-    expect(spoken.at(-1)).toBe('James has something to say.');
+    await new Promise((r) => setTimeout(r, 330)); // announced once signing has gone on for a moment
+    expect(spoken.at(-1)).toBe('James is signing.');
   });
 
   it('pausing takes the camera away from the session; clip mode turns hands-free off', async () => {
@@ -520,5 +518,117 @@ describe('Controller: consent and clip mode', () => {
     emit({ type: 'firsthand.fallback', reason: 'blocked' });
     await c.connect();
     expect(c.snap.clipMode).toBe(false);
+  });
+});
+
+describe('Controller: stop window, meaning check, announcement, notice', () => {
+  const hf = { handsFree: true, reviewBeforeSpeaking: false, announce: false } as const;
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const done = (text: string) => ({ type: 'slr.transcript.done', text, confidence: 0.95 });
+  const delta = (text: string) => ({ type: 'slr.transcript.delta', segments: [{ text, status: 'tentative' }] });
+
+  it('shows a sentence before speaking it; a stopped one reaches neither voice nor chat', async () => {
+    const { c, spoken, chat, emit } = setup({ ...hf, stopWindowMs: 40 });
+    await c.connect();
+    emit(done('Wrong sentence.'));
+    emit(done('Right sentence.'));
+    await wait(5);
+    expect(c.snap.pending).toBe('Wrong sentence.');
+    expect(spoken).toEqual([]);
+    c.stopPending();
+    expect(c.snap.pending).toBe('Right sentence.');
+    await wait(120);
+    expect(spoken).toEqual(['Right sentence.']);
+    expect(chat).toEqual(['James (via ASL): Right sentence.']);
+    expect(c.snap.pending).toBe('');
+  });
+
+  it('checked text is spoken with no second wait, and turning off drops what was waiting', async () => {
+    const { c, spoken, emit } = setup({ ...hf, stopWindowMs: 60_000 });
+    await c.connect();
+    (c as any).set({ turn: 'reviewing', review: 'Checked.' });
+    await c.submit('Checked.');
+    expect(spoken).toEqual(['Checked.']);
+    emit(done('Too late.'));
+    await wait(5);
+    await c.disconnect();
+    await wait(5);
+    expect(c.snap.pending).toBe('');
+    expect(spoken).toEqual(['Checked.']);
+  });
+
+  it('gives longer sentences more time, up to a limit', () => {
+    const { c } = setup({ ...hf, stopWindowMs: 1500 });
+    expect((c as any).stopWindow('Yes.')).toBe(1500);
+    expect((c as any).stopWindow('one two three four five six seven eight')).toBe(1800);
+    expect((c as any).stopWindow('word '.repeat(60).trim())).toBe(3000);
+  });
+
+  it('holds a confident sentence when the preview had a "not" and the final text lost it', async () => {
+    const { c, spoken, emit } = setup(hf);
+    await c.connect();
+    emit(delta("We don't need to change the date"));
+    emit(done('We need to change the date.'));
+    await wait(5);
+    expect(c.snap.turn).toBe('reviewing');
+    expect(c.snap.message?.text).toContain("We don't need to change the date");
+    expect(spoken).toEqual([]);
+    // The next sentence is judged on its own preview.
+    c.cancel();
+    emit(delta('Thank you'));
+    emit(done('Thank you.'));
+    await wait(5);
+    expect(spoken).toEqual(['Thank you.']);
+  });
+
+  it('says "James is signing" once per turn, only for signing that goes on, and before the words', async () => {
+    const { c, spoken, hand, emit } = setup({ ...hf, sayImSigning: true });
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    await wait(330);
+    expect(spoken).toEqual([]); // a stray movement
+    c.cancel();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await wait(330);
+    emit(done('Quick question.'));
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    await wait(5);
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await wait(330);
+    emit(done('About the budget.'));
+    await wait(5);
+    expect(spoken).toEqual(['James is signing.', 'Quick question.', 'About the budget.']);
+    expect(hand).toEqual([]);
+  });
+
+  it('never talks over the announcement', async () => {
+    const { c, emit } = setup({ ...hf, sayImSigning: true });
+    const log: string[] = [];
+    (c as any).p.speak = async (t: string) => {
+      log.push(`start ${t}`);
+      await wait(60);
+      log.push(`end ${t}`);
+    };
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await wait(320);
+    emit(done('Yes.'));
+    await wait(200);
+    expect(log).toEqual(['start James is signing.', 'end James is signing.', 'start Yes.', 'end Yes.']);
+  });
+
+  it('tells the meeting once per call, and says so when the chat failed', async () => {
+    const { c, chat } = setup({ ...hf, tellMeeting: true });
+    await c.connect();
+    await c.disconnect();
+    await c.connect();
+    expect(chat.filter((l) => l.includes('using Firsthand'))).toHaveLength(1);
+    expect(chat[0]).toMatch(/AI.*Sign-Speak/);
+    const bad = setup({ ...hf, tellMeeting: true });
+    (bad.c as any).p.postChat = async () => false;
+    await bad.c.connect();
+    await wait(5);
+    expect(bad.c.snap.message?.text).toMatch(/could not post its notice/);
   });
 });

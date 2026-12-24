@@ -7,6 +7,7 @@ import { MicMixer } from '../../shared/src/audio.ts';
 import { Controller, type Engine, type EngineHandlers, type Platform, type Settings } from '../../shared/src/controller.ts';
 import { ClipEngine, FallbackEngine, type Recognition } from '../../shared/src/clip-engine.ts';
 import { norm } from '../../shared/src/mock-engine.ts';
+import { loadFont } from '../../shared/src/font.ts';
 import { Panel } from '../../shared/src/panel.ts';
 import { RealtimeSession } from '../../shared/src/realtime.ts';
 
@@ -18,7 +19,7 @@ const LINES = [
 const SAMPLE_SIGNED = 'Can we go back to the last slide?';
 /** Sign-Speak TTS rendered ahead of time, so sample mode is audible even without a server key. */
 const PRERENDERED: Record<string, string> = {
-  [norm('James has something to say.')]: 'media/say-attention.mp3',
+  [norm('James is signing.')]: 'media/say-attention.mp3',
   [norm(SAMPLE_SIGNED)]: 'media/say-plain.mp3',
   [norm(`James, via ASL: ${SAMPLE_SIGNED}`)]: 'media/say-line.mp3',
 };
@@ -45,8 +46,11 @@ let panel: Panel | null = null;
 let clip: ClipEngine | null = null;
 let camera: MediaStream | null = null;
 
+/** Live mode asks once per visit before the camera is used. */
+let liveConsent = false;
+
 function settings(): Settings {
-  return { name: nameInput.value, announce: false, reviewBeforeSpeaking: false, handsFree: mode === 'live', autoSlg: mode === 'sample' ? 'off' : 'detect' };
+  return { name: nameInput.value, announce: false, sayImSigning: true, stopWindowMs: 1500, reviewBeforeSpeaking: false, consented: mode === 'live' ? liveConsent : undefined, handsFree: mode === 'live', autoSlg: mode === 'sample' ? 'off' : 'detect' };
 }
 
 const played: string[] = [];
@@ -90,7 +94,7 @@ const platform: Platform = {
       },
     };
     if (mode === 'sample') {
-      // A recorded sample signer stands in for the camera; IRIS 5 really reads the clip.
+      // A clip of Sign-Speak's avatar stands in for the camera; IRIS 5 really reads it.
       return (clip = new ClipEngine(h, { ...clipOpts, sampleClipUrl: 'media/signer-sample.mp4', fallbackText: SAMPLE_SIGNED }));
     }
     clip = new ClipEngine(h, clipOpts);
@@ -150,6 +154,9 @@ const platform: Platform = {
     console.warn(`[Firsthand audio] path=browser-voice text="${text}"`);
     await browserVoice(text);
   },
+  saveConsent: () => {
+    liveConsent = true;
+  },
   audioState: () => mixer.state,
   unlockAudio: () => unlockAll(),
   chime: () => mixer.chime(),
@@ -200,7 +207,7 @@ function build() {
     camera = null;
     youVideo.srcObject = null;
     youVideo.src = 'media/signer-sample.mp4';
-    $('you-label').textContent = `${nameInput.value || 'You'} (you, sample signer)`;
+    $('you-label').textContent = `${nameInput.value || 'You'} (you, avatar sample)`;
   } else {
     youVideo.removeAttribute('src');
     $('you-label').textContent = `${nameInput.value || 'You'} (you)`;
@@ -259,6 +266,7 @@ $('test-sound').addEventListener('click', async () => {
   }
 });
 
+void loadFont();
 build();
 
 // A live session costs per minute and holds one of the account's few live slots: if this tab is

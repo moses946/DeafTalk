@@ -17,6 +17,8 @@
 
 Firsthand is a Chrome extension for Deaf people who sign. You sign to your camera, [Sign-Speak's](https://www.sign-speak.com) IRIS 5 turns it into English, and your words are spoken into the call. When colleagues talk, an avatar signs what they say. Your colleagues install nothing.
 
+**Everyone in the meeting gets to use their first language, ASL or English, without relying on typing or captions.**
+
 ![A meeting on the left and the Firsthand panel on the right, with the avatar signing a colleague's words](docs/screenshot-signing.png)
 
 > **Trying it for the first time?** The [browser demo](https://firsthand-74uy.onrender.com/try.html) needs no installation or camera. Turn your sound on. The first load can take up to a minute while the free server wakes.
@@ -38,13 +40,18 @@ Firsthand is a Chrome extension for Deaf people who sign. You sign to your camer
 
 Meetings run on speech. Captions let a Deaf signer follow along, but not answer. They type in chat while the conversation moves on, or need an interpreter booked in advance, and many everyday meetings never get one.
 
+With Firsthand, the signer signs and their colleagues speak. Each side hears or sees the other in the language they started from: ASL for the signer, English for everyone else. The English text under the avatar and in the chat is there as a record, not as the way to take part.
+
 Firsthand is for those meetings. It does not replace a qualified interpreter: for important meetings, book one.
 
 ## Features
 
 - **Hands-free signing to speech.** Sign, then stop. The whole sentence is spoken through your own Meet microphone, so it comes from your tile. It's also posted in chat as "James (via ASL): …".
+- **You get the floor.** As you start signing, the meeting hears "James is signing", so people wait for the words. It's said once per turn, and you can turn it off.
 - **Speech to signing.** The avatar signs each sentence your colleagues say, with the English underneath.
-- **You approve what's unclear.** If IRIS 5 is less than 60% confident, the sentence waits for you to check it. You can choose to check every sentence.
+- **You decide what is said.** Each sentence is shown before it is spoken, for 1.5 seconds or a little longer, and <kbd>Esc</kbd> stops it. You can choose to check every sentence instead.
+- **It waits when the meaning could flip.** If IRIS 5's live preview and final text disagree about a "not", a number or a day, or it is less than 60% confident, the sentence waits for you.
+- **The meeting is told.** One chat line says you're using Firsthand, that an AI is speaking for you, and that the meeting's sound goes to Sign-Speak.
 - **Correct and Pause.** Fix the last line and say it again, or stop Firsthand watching for signing.
 - **Push to sign.** Prefer a button? Turn hands-free off and use <kbd>Alt</kbd>+<kbd>S</kbd>.
 
@@ -166,7 +173,7 @@ sequenceDiagram
 
 | Check | Result |
 |---|---|
-| From lowering your hands to speech, hands-free | About 2 to 4 seconds (21 Dec 2026) |
+| From lowering your hands to speech, hands-free | About 2 to 4 seconds (21 Dec 2026, before the stop window was added; expect a little longer now) |
 | A human signer, from a small, low-resolution clip | IRIS 5 got 2 of 3 sentences, with 0.89 confidence (19 Dec 2026) |
 | Accessibility scan of the panel and demo (axe-core) | No WCAG 2.2 AA violations |
 
@@ -184,14 +191,15 @@ The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Sp
 
 - Firsthand asks you to agree before it first uses your camera.
 - Your camera and the meeting's sound go to Sign-Speak only while Firsthand is on. The words to be spoken go to the voice service.
-- Firsthand doesn't store video, audio or transcripts.
+- Firsthand doesn't store video, audio or transcripts. **Sign-Speak may:** its [terms](https://sign-speak.com/legal/commercial) let it use what is sent through its API to improve its services, including training its AI. That covers the meeting's sound as well as your video, which is why Firsthand tells the meeting.
 - The Sign-Speak key stays on the server. The browser gets a key for one session only.
 - Sessions close after 10 minutes with no signing or speech, and after 60 minutes in all.
 
 ## Limitations
 
 - ASL and English only.
-- Recognition makes mistakes, more so with poor light or hands out of frame.
+- Recognition makes mistakes, more so with poor light or hands out of frame, and IRIS 5 can be confident when it is wrong. The check for a changed "not", number or day compares two readings, so it misses a mistake that both make.
+- Sign-Speak's terms rule out some uses, including medical emergencies, health diagnosis, decisions about loans, and contact with the police.
 - Sign-Speak allows two live sessions per account by default. Others wait in a queue, and the panel shows their place.
 - If Google changes Meet's page, the mute, chat and raise-hand helpers may stop working until they're updated.
 - If your network blocks live video connections, Firsthand switches to a backup mode. It takes about 15 to 35 seconds per sentence and can't hear the meeting.

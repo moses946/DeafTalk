@@ -21,7 +21,8 @@ const MOCK = readFileSync('test/e2e/mock-meet.html', 'utf8');
 async function launch(settings = {}, args = []) {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
-    channel: 'chromium', // the full headless browser, which can load extensions
+    // The full headless browser, which can load extensions. CHROMIUM_PATH uses an installed one.
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chromium' }),
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
       `--disable-extensions-except=${EXT}`,
@@ -56,6 +57,14 @@ async function launch(settings = {}, args = []) {
 }
 
 const panel = (page) => page.locator('firsthand-panel');
+async function axeClean(page) {
+  await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
+  const violations = await page.evaluate(async () => {
+    const r = await window.axe.run(document.querySelector('firsthand-panel'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+    return r.violations.map((v) => `${v.id}: ${v.nodes.length}`);
+  });
+  assert.deepEqual(violations, []);
+}
 const maxRms = (levels, since) => Math.max(0, ...levels.filter((l) => l.t >= since).map((l) => l.rms));
 
 test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flow shows captions', { timeout: 120_000 }, async () => {
@@ -86,7 +95,7 @@ test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flo
     const tSign = await page.evaluate(() => performance.now());
     await page.keyboard.press('Alt+S');
     await panel(page).getByRole('button', { name: /Done signing/ }).waitFor();
-    // The announcement ("James has something to say.") is real TTS, played into the mic.
+    // The announcement ("James is signing.") is real TTS, played into the mic.
     await page.waitForFunction(() => window.__meetLog.includes('hand-up'), null, { timeout: 10_000 });
     await page.waitForTimeout(3500);
     await page.keyboard.press('Alt+S'); // done signing
@@ -108,7 +117,7 @@ test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flo
 
     const loud = maxRms(await page.evaluate(() => window.__levels), tSign);
     // Posting to chat runs alongside speech (opening Meet's chat panel takes a moment).
-    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:James (via ASL)')), null, { timeout: 5000 }).catch(() => {});
     const meetLog = await page.evaluate(() => window.__meetLog);
     console.log({ quiet, loud, meetLog });
     assert.ok(loud > 0.02 && loud > quiet * 4, `speech should leave the mic track (quiet ${quiet}, loud ${loud})`);
@@ -137,7 +146,7 @@ test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flo
   }
 });
 
-// Hands-free with the shipped defaults: no keys pressed, no review, no announcement.
+// Hands-free with the shipped defaults: no keys pressed, no review.
 test('hands-free (default settings): signing detected -> spoken into the mic, no keys', { timeout: 120_000 }, async () => {
   // Only the name, server and sample mode are set; everything else is the extension's default.
   const ctx = await launch({ announce: undefined, reviewBeforeSpeaking: undefined, handsFree: undefined });
@@ -154,8 +163,15 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     const t0 = await page.evaluate(() => performance.now());
     await page.evaluate(() => window.__firsthandMock().simulateHandsFree('Can we go back to the last slide?'));
     await panel(page).getByText('Signing detected').waitFor({ timeout: 5000 });
+    // The meeting hears "James is signing" while the words are still being signed.
+    await page.waitForFunction((t) => window.__levels.some((l) => l.t > t && l.rms > 0.02), t0, { timeout: 6000 });
+    assert.equal(await panel(page).locator('.dt-pending').isVisible(), false, 'announced before the sentence is ready');
+    // The sentence is shown first, and can still be stopped.
+    await panel(page).locator('.dt-pending', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 15_000 });
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'pending.png') });
+    await axeClean(page);
     await panel(page).locator('.dt-spoken li', { hasText: 'Can we go back to the last slide?' }).waitFor({ timeout: 20_000 });
-    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:')), null, { timeout: 5000 });
+    await page.waitForFunction(() => window.__meetLog.some((e) => e.startsWith('chat:James (via ASL)')), null, { timeout: 5000 });
     // Real mic is not in the mix (includeMic off), so Firsthand keeps Meet's mic open after speaking:
     // the next line starts without an unmute delay and its first words are not clipped.
     await page.waitForTimeout(1500);
@@ -166,7 +182,18 @@ test('hands-free (default settings): signing detected -> spoken into the mic, no
     console.log({ loud, meetLog });
     assert.ok(loud > 0.02, `speech left the mic (${loud})`);
     assert.ok(meetLog.includes('chat:James (via ASL): Can we go back to the last slide?'));
+    assert.equal(meetLog.filter((e) => e.startsWith('chat:') && e.includes('is using Firsthand')).length, 1, 'the meeting was told once');
     assert.ok(!meetLog.includes('hand-up'), 'no hand raised by default');
+
+    // Esc stops the next one, with the focus in Meet's page: not listed, not in chat.
+    await page.evaluate(() => window.__firsthandMock().simulateHandsFree('Please delete everything.'));
+    await panel(page).locator('.dt-pending', { hasText: 'Please delete everything.' }).waitFor({ timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    await panel(page).locator('.dt-message', { hasText: 'Not spoken: “Please delete everything.”' }).waitFor({ timeout: 2000 });
+    const tStop = await page.evaluate(() => performance.now());
+    await page.waitForTimeout(3500);
+    assert.ok(maxRms(await page.evaluate(() => window.__levels), tStop + 300) < 0.02, 'nothing was spoken');
+    assert.ok(!(await page.evaluate(() => window.__meetLog)).some((e) => e.includes('delete everything')), 'nothing in chat');
     assert.ok(meetLog.includes('mic-on'), 'Firsthand unmuted Meet to speak');
   } finally {
     await ctx.close();
@@ -244,7 +271,7 @@ test('blocked live video: switches to clip mode and IRIS 5 still reads the signi
 test('extension with a real IRIS 5 call: camera clip -> text -> speech into the mic', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
-    channel: 'chromium',
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chromium' }),
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
       `--disable-extensions-except=${EXT}`,
@@ -308,7 +335,7 @@ test('extension with a real IRIS 5 call: camera clip -> text -> speech into the 
 test('extension hands-free with real IRIS 5 (default settings): signing -> spoken, with measured delay', { skip: !process.env.IRIS_CAM, timeout: 180_000 }, async () => {
   const ctx = await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(), 'dt-')), {
     headless: true,
-    channel: 'chromium',
+    ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : { channel: 'chromium' }),
     proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     args: [
       `--disable-extensions-except=${EXT}`,

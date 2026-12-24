@@ -5,7 +5,8 @@
  * Sign flow:   ready -> announcing/signing -> reviewing -> speaking -> ready
  * Listen flow: meeting audio -> asr captions -> relay -> avatar (runs all the time)
  */
-import { attentionLine, cleanName, speakingLine } from './session-config.ts';
+import { attentionLine, cleanName, noticeLine, speakingLine } from './session-config.ts';
+import { meaningDiffers } from './meaning.ts';
 import type { MintedSession, SessionState, SignSpeakEvent } from './realtime.ts';
 import { SpeechToSignRelay, type AutoSlg } from './relay.ts';
 import { Chunker, lockedText } from './chunker.ts';
@@ -51,7 +52,8 @@ export interface Platform {
   /** A short sound before the announcement, so hearing people notice. */
   chime?(): Promise<void>;
   raiseHand?(up: boolean): void | Promise<void>;
-  postChat?(text: string): void | Promise<void>;
+  /** Post a line in the meeting's chat; resolves to false when it could not be posted. */
+  postChat?(text: string): void | Promise<boolean | void>;
   /** Remember that the user agreed to the privacy step (asked once). */
   saveConsent?(): void;
 }
@@ -64,6 +66,15 @@ export interface Settings {
   autoSlg: AutoSlg;
   /** Speak locked words in chunks while the user is still signing (default on; needs review off). */
   speakWhileSigning?: boolean;
+  /** Say "James is signing" when a turn starts, so people wait for the words. */
+  sayImSigning?: boolean;
+  /**
+   * With review off, how long a sentence is shown before it is spoken, so it can be stopped (Esc).
+   * Longer sentences get a little more. 0 speaks at once. The voice is fetched meanwhile.
+   */
+  stopWindowMs?: number;
+  /** Post one chat line telling the meeting that Firsthand is on (once per call). */
+  tellMeeting?: boolean;
   /** false: ask the user to agree before the camera is first used. undefined: this platform doesn't ask. */
   consented?: boolean;
 }
@@ -101,6 +112,8 @@ export interface Snapshot {
   speaking: boolean;
   /** The privacy step is open, waiting for the user to agree. */
   askConsent: boolean;
+  /** A sentence about to be spoken, which can still be stopped ('' when there is none). */
+  pending: string;
   /** The words being spoken into the meeting right now ('' when quiet). */
   nowSpeaking: string;
   /** Sign activity detection currently sees the user signing. */
@@ -125,6 +138,20 @@ export interface Snapshot {
 export const MIN_AUTO_CONFIDENCE = 0.6;
 /** Within this gap after the last spoken line, the signer is still "on the floor": no new announcement. */
 export const TURN_GAP_MS = 30_000;
+
+/** Signing must last this long before it is announced, so a stray movement doesn't interrupt anyone. */
+export const ANNOUNCE_AFTER_MS = 300;
+
+interface QueueItem {
+  say: string;
+  chat: string | null;
+  text: string | null;
+  done: () => void;
+  /** Spoken without review: how long it is shown first (0: not at all). */
+  holdMs: number;
+  shownAt?: number;
+  wake?: () => void;
+}
 
 const MAX_CAPTIONS = 50;
 /** A live session with no signing and no meeting speech for this long is closed (it costs per minute). */
@@ -152,6 +179,7 @@ export class Controller {
     sampleText: false,
     speaking: false,
     askConsent: false,
+    pending: '',
     nowSpeaking: '',
     signerActive: false,
     handsFree: false,
@@ -168,7 +196,11 @@ export class Controller {
   private awaitingDone = false;
   private camera: MediaStreamTrack | null = null;
   /** chat/text null: a chunk of a sentence, recorded once the whole sentence is done. */
-  private queue: Array<{ say: string; chat: string | null; text: string | null; done: () => void }> = [];
+  private queue: QueueItem[] = [];
+  private told = false;
+  /** The last live preview of the sentence being signed, to compare with its final text. */
+  private preview = '';
+  private announcement: Promise<void> = Promise.resolve();
   private chunker = new Chunker();
   private draining = false;
   private lastSpokenAt = -Infinity;
@@ -290,6 +322,8 @@ export class Controller {
     clearInterval(this.limitTimer);
     await this.engine.stop();
     this.relay.dispose();
+    // A sentence still in its stop window must not be spoken after Firsthand is turned off.
+    while (this.queue.some((i) => i.holdMs)) this.stopPending();
     this.set({ turn: 'off', signing: [], review: '', liveCaption: '' });
   }
 
@@ -311,6 +345,7 @@ export class Controller {
     if (this.snap.turn !== 'ready') return;
     this.set({ turn: 'signing', signing: [], review: '', confidence: null, message: null, correcting: false });
     this.chunker.reset();
+    this.preview = '';
     this.engine.slrStart();
     await this.announceIfNeeded();
   }
@@ -324,25 +359,33 @@ export class Controller {
   }
 
   /**
-   * Only when the "Announce me first" setting is on: raise the hand, chime and say
-   * "James has something to say", once per turn. Off by default, because the voice comes
-   * from the signer's own Meet tile, so Meet already shows who is speaking.
+   * Once per turn, say "James is signing". Sound is what gives someone the floor in a call, and the
+   * translation takes a few seconds, so without this people talk into the gap. With "raise my hand"
+   * on, it also raises the hand and plays a chime.
    */
-  private async announceIfNeeded() {
-    if (!this.settings.announce || this.now() - this.lastSpokenAt < TURN_GAP_MS || this.snap.announcing) return;
-    clearTimeout(this.handTimer);
-    this.handUp = true;
-    void this.p.raiseHand?.(true);
+  private announceIfNeeded(): Promise<void> {
+    const { sayImSigning, announce } = this.settings;
+    if (!(sayImSigning || announce) || this.now() - this.lastSpokenAt < TURN_GAP_MS || this.snap.announcing) return Promise.resolve();
+    return (this.announcement = this.sayAnnouncement(!!announce));
+  }
+
+  private async sayAnnouncement(withHand: boolean) {
     this.set({ announcing: true });
+    if (withHand) {
+      clearTimeout(this.handTimer);
+      this.handUp = true;
+      void this.p.raiseHand?.(true);
+    }
     try {
-      await this.p.chime?.();
+      if (withHand) await this.p.chime?.();
       await this.p.speak(attentionLine(this.name));
       this.lastSpokenAt = this.now();
-      this.prefixNext = true;
+      this.prefixNext = withHand;
     } catch (e) {
       this.set({ message: { kind: 'error', text: `Could not announce: ${friendlyError(e)}` } });
     } finally {
       this.set({ announcing: false });
+      this.p.prefetch?.(attentionLine(this.name));
     }
   }
 
@@ -351,7 +394,7 @@ export class Controller {
    * `chunk`: part of a sentence still being signed (no chat line, not listed yet).
    * `full`: this is the last part of a chunked sentence; chat and the list get the whole of it.
    */
-  private enqueue(text: string, correction = false, chunk = false, full?: string): Promise<void> {
+  private enqueue(text: string, correction = false, chunk = false, full?: string, stoppable = false): Promise<void> {
     const t = text.trim();
     const startOfTurn = this.prefixNext || (this.now() - this.lastSpokenAt >= TURN_GAP_MS && !this.queue.length && !this.draining);
     this.prefixNext = false;
@@ -364,9 +407,44 @@ export class Controller {
     // Fetch the voice now, so it is ready when the queue reaches this line.
     this.p.prefetch?.(say);
     return new Promise((done) => {
-      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done });
+      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done, holdMs: stoppable ? this.stopWindow(say) : 0 });
+      this.showPending();
       void this.drain();
     });
+  }
+
+  /** Time to read a sentence and stop it: the setting, plus a little per word after the sixth. */
+  private stopWindow(text: string): number {
+    const base = this.settings.stopWindowMs ?? 0;
+    return base && base + Math.min(1500, 150 * Math.max(0, text.split(/\s+/).length - 6));
+  }
+
+  /** Show the next unreviewed sentence that has not been spoken yet. */
+  private showPending() {
+    const next = this.queue.find((i) => i.holdMs);
+    if (next) next.shownAt ??= this.now();
+    this.set({ pending: next?.say ?? '' });
+  }
+
+  /** Stop the sentence that is about to be spoken. Nothing reaches the meeting or the chat. */
+  stopPending() {
+    const i = this.queue.findIndex((x) => x.holdMs);
+    if (i < 0) return;
+    const [item] = this.queue.splice(i, 1);
+    item.wake?.();
+    item.done();
+    this.showPending();
+    this.set({ message: { kind: 'info', text: `Not spoken: “${item.say}”` } });
+  }
+
+  /** Tell the meeting, once, that Firsthand is on and what happens to its sound. */
+  private async tellMeeting() {
+    if (this.told || !this.settings.tellMeeting || !this.p.postChat) return;
+    this.told = true;
+    const ok = await Promise.resolve(this.p.postChat(noticeLine(this.name))).catch(() => false);
+    if (ok === false) {
+      this.set({ message: { kind: 'info', text: 'Firsthand could not post its notice in the chat. Please tell the others that you are using it.' } });
+    }
   }
 
   /** Speak locked words while signing: only when asked for, and never when every sentence is reviewed. */
@@ -384,7 +462,21 @@ export class Controller {
     if (this.draining) return;
     this.draining = true;
     while (this.queue.length) {
-      const item = this.queue.shift()!;
+      if (this.snap.announcing) {
+        await this.announcement; // never talk over "James is signing"; Esc still works meanwhile
+        continue;
+      }
+      const item = this.queue[0];
+      const left = item.holdMs - (this.now() - (item.shownAt ?? this.now()));
+      if (left > 0) {
+        await new Promise<void>((resolve) => {
+          item.wake = resolve;
+          setTimeout(resolve, left);
+        });
+        if (this.queue[0] !== item) continue; // stopped by the signer
+      }
+      this.queue.shift();
+      this.showPending();
       await this.waitForSound();
       this.set({ speaking: true, nowSpeaking: item.say });
       try {
@@ -492,6 +584,9 @@ export class Controller {
       // Keep the explanation of clip mode: it arrives just before the session is ready.
       this.set({ turn: 'ready', queuePosition: null, message: this.snap.clipMode ? this.snap.message : null });
       this.refreshHandsFree();
+      // Have "James is signing" ready, so it is heard at once.
+      if (this.settings.sayImSigning || this.settings.announce) this.p.prefetch?.(attentionLine(this.name));
+      void this.tellMeeting();
     } else if (s === 'ended') this.set({ turn: 'off', message: d && d !== 'hung_up' ? { kind: 'error', text: `Session ended: ${String(d)}` } : null });
     else if (s === 'error') this.set({ turn: 'error', message: { kind: 'error', text: String(d ?? 'Connection problem') } });
   }
@@ -546,7 +641,7 @@ export class Controller {
       review: '',
       signing: [],
       confidence: null,
-      message: { kind: 'info', text: `Not spoken: “${s.review}” (IRIS 5 was unsure, and you signed again).` },
+      message: { kind: 'info', text: `Not spoken: “${s.review}” (it was waiting for you to check it, and you signed again).` },
     });
     return true;
   }
@@ -565,7 +660,11 @@ export class Controller {
         if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
           this.set({ turn: 'signing', signing: [], confidence: null, message: dropped ? this.snap.message : null });
           this.chunker.reset();
-          void this.announceIfNeeded();
+          this.preview = '';
+          // Only announce signing that goes on: the camera may have seen a stray movement.
+          setTimeout(() => {
+            if (this.snap.turn === 'signing' && (this.snap.signerActive || this.snap.signing.length)) void this.announceIfNeeded();
+          }, ANNOUNCE_AFTER_MS);
         }
         break;
       }
@@ -580,6 +679,7 @@ export class Controller {
         }
         const segs: Segment[] = Array.isArray(e.segments) && e.segments.length ? e.segments : [{ text: e.text ?? '', status: 'tentative' }];
         this.set({ signing: segs });
+        this.preview = segs.map((x) => x.text).join(' ');
         if (this.chunking) {
           const chunk = this.chunker.onLocked(lockedText(segs, MIN_AUTO_CONFIDENCE));
           if (chunk) void this.enqueue(chunk, false, true);
@@ -613,7 +713,10 @@ export class Controller {
         }
         const confidence = typeof e.confidence === 'number' ? e.confidence : null;
         const unsure = confidence !== null && confidence < MIN_AUTO_CONFIDENCE;
-        if (this.settings.reviewBeforeSpeaking || unsure || e.sample) {
+        const preview = this.preview;
+        this.preview = '';
+        const differs = !e.sample && meaningDiffers(preview, text);
+        if (this.settings.reviewBeforeSpeaking || unsure || differs || e.sample) {
           // Held for the signer: review is on, IRIS 5 is unsure, or it is only a sample sentence.
           this.set({
             turn: 'reviewing',
@@ -621,12 +724,16 @@ export class Controller {
             review: text,
             confidence,
             signing: (e.segments as Segment[]) ?? [{ text, status: 'final' }],
-            message: unsure && !this.settings.reviewBeforeSpeaking ? { kind: 'info', text: 'IRIS 5 was unsure, so this one waits for you: check it and press Enter.' } : null,
+            message: differs
+              ? { kind: 'info', text: `IRIS 5 read this two ways. The other was: “${preview.trim()}” Check it before it is spoken.` }
+              : unsure && !this.settings.reviewBeforeSpeaking
+                ? { kind: 'info', text: 'IRIS 5 was unsure, so this one waits for you: check it and press Enter.' }
+                : null,
           });
           break;
         }
         this.set({ turn: 'ready', signing: [], confidence, review: '', message: null });
-        void this.enqueue(text);
+        void this.enqueue(text, false, false, undefined, true);
         break;
       }
       case 'asr.transcript.delta':

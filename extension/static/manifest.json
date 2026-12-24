@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Firsthand for Google Meet",
   "short_name": "Firsthand",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "description": "A two-way ASL voice in Google Meet: sign to speak to the meeting, and see the meeting signed by an avatar. Powered by Sign-Speak IRIS 5.",
   "minimum_chrome_version": "116",
   "permissions": [

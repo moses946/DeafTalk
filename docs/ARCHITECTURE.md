@@ -39,6 +39,7 @@ flowchart LR
 | Server | `server/src/app.ts` | Mints a short-lived client secret for one realtime session, with the config fixed on the server. Turns text into MP3 with ElevenLabs Flash when configured, else `tts.1` (6 s timeout, then `tts.1`). Daily budget and `Origin` required for sessions. Origin allowlist and per-client rate limits. |
 | Realtime client | `shared/src/realtime.ts` | WebRTC session as in Sign-Speak's realtime guide: audio section first, trickle ICE, `sign-speak-events` data channel, events queued until `session.admitted`. |
 | Controller | `shared/src/controller.ts` | Turn-taking state machine: ready → signing → reviewing → speaking. Runs the listen flow at the same time. Platform-agnostic. |
+| Meaning check | `shared/src/meaning.ts` | Compares the live preview with the final text for a changed "not", number or day. |
 | Relay | `shared/src/relay.ts` | `asr.transcript.done` → `slg.render`. `AUTO_SLG` detection: if the avatar starts an asr sentence we didn't send, stop relaying. |
 | Audio | `shared/src/audio.ts` | `MicMixer` (a clone of the mixed track per consumer, a chime, MP3 playback), `RemoteAudioCollector`. |
 | Panel | `shared/src/panel.ts`, `theme.css` | Shadow-DOM UI; accessible design system. |
@@ -53,8 +54,12 @@ flowchart LR
 
 ## Design decisions
 
-- **Speak what IRIS 5 is sure of, correct afterwards (default):** waiting for review made speech too slow for a conversation. Each sentence is spoken as soon as IRIS 5 finishes it; unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
-- **Attribution:** the voice comes from the signer's own Meet tile, and each sentence is posted in chat as "<name> (via ASL): …", so there is a written record that it was signed. Announcing the signer by name first is a setting.
+- **First languages on both sides:** the signer signs and colleagues speak; voice and avatar carry the meeting, and text is only the record. Nobody has to type or read captions to take part.
+- **Show it, then speak it (default):** waiting for approval made speech too slow for a conversation, so each sentence is shown for 1.5 seconds or a little longer (Esc stops it) while its voice is fetched, then spoken. Unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing is an option: Sign-Speak measures continuous mode at 3.3 s per word and 4.1% less accurate with Glance, so whole sentences are the default. Review before speaking is a setting.
+- **Two readings, one meaning (`shared/src/meaning.ts`):** the live preview (Glimpse) and the final text (View) come from different models. If they disagree about a negation, a number or a day, the sentence waits for the signer even when confidence is high. It can't catch a mistake both models make.
+- **"James is signing":** in a call, sound gives you the floor, and the translation takes seconds. The announcement plays once per turn, after 0.3 seconds of signing so a stray movement doesn't interrupt anyone, and its voice is fetched in advance.
+- **Tell the meeting:** one chat line at the start of each call, because colleagues' voices go to Sign-Speak too.
+- **Attribution:** the voice comes from the signer's own Meet tile, and each sentence is posted in chat as "<name> (via ASL): …", so there is a written record that it was signed. "James is signing" is said at the start of each turn unless turned off.
 - **Hearing the meeting:** `chrome.tabCapture`, because the incoming WebRTC tracks in Meet's page read as silence when we measured them. Hooking those tracks and sharing the tab by hand remain as fallbacks.
 - **Unmute only to speak:** many Deaf users keep Meet muted. Firsthand unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's routes and Sign-Speak's call endpoints).

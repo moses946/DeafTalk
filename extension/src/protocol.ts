@@ -15,6 +15,12 @@ export interface ExtSettings {
   handsFree: boolean;
   /** The user agreed to the privacy step in the panel. */
   consented: boolean;
+  /** Say "James is signing" when a turn starts, so people wait for the words. */
+  sayImSigning: boolean;
+  /** With review off, show each sentence this long before it is spoken, so Esc can stop it. */
+  stopWindowMs: number;
+  /** Post one chat line telling the meeting that Firsthand is on. */
+  tellMeeting: boolean;
   /** Speak locked words in chunks while still signing (needs review off). Costs accuracy. */
   speakEarly: boolean;
   includeMic: boolean;
@@ -35,6 +41,9 @@ export const DEFAULT_SETTINGS: ExtSettings = {
   announce: false,
   reviewBeforeSpeaking: false,
   handsFree: true,
+  sayImSigning: true,
+  stopWindowMs: 1500,
+  tellMeeting: true,
   consented: false,
   speakEarly: false,
   includeMic: false,

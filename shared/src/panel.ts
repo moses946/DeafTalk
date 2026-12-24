@@ -61,6 +61,7 @@ export class Panel {
   private wire() {
     const { $, c } = this;
     $.connect.addEventListener('click', () => void c.connect());
+    $.stop.addEventListener('click', () => c.stopPending());
     $.agree.addEventListener('click', () => void c.answerConsent(true));
     $.decline.addEventListener('click', () => void c.answerConsent(false));
     $.hearBtn.addEventListener('click', () => void c.hearMeeting());
@@ -100,6 +101,13 @@ export class Panel {
     window.addEventListener(
       'keydown',
       (e) => {
+        // Esc stops the sentence about to be spoken, wherever the focus is in Meet.
+        if (e.key === 'Escape' && this.c.snap.pending) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.c.stopPending();
+          return;
+        }
         if (hotkey(e)) {
           e.preventDefault();
           e.stopPropagation();
@@ -196,6 +204,9 @@ export class Panel {
       );
       $.signingBox.scrollTop = $.signingBox.scrollHeight;
     }
+    $.pending.hidden = !s.pending;
+    $.pendingText.textContent = s.pending;
+    if (s.pending && s.pending !== prev?.pending) $.srStatus.textContent = `About to say: ${s.pending}. Press Escape to stop it.`;
     $.speakingNow.hidden = !s.nowSpeaking || signing || reviewing;
     $.speakingText.textContent = s.nowSpeaking;
     const last = s.spoken[s.spoken.length - 1];
@@ -208,7 +219,7 @@ export class Panel {
           : '',
       );
     }
-    $.idle.hidden = !!last || !!s.nowSpeaking || signing || reviewing;
+    $.idle.hidden = !!last || !!s.nowSpeaking || !!s.pending || signing || reviewing;
     $.idle.textContent = s.handsFree ? 'Sign toward the camera; your words are spoken here.' : 'Press Sign (or Alt+S), sign, then Done.';
 
     // Review (only when you asked to check, IRIS 5 is unsure, or you press Correct).
@@ -295,9 +306,10 @@ const TEMPLATE = /* html */ `
       <section class="dt-consent" data-el="consent" aria-labelledby="dt-consent-title" hidden>
         <h3 id="dt-consent-title">Before you start</h3>
         <ul>
-          <li>While Firsthand is on, your camera and the meeting's sound go to Sign-Speak. The words you sign go to a voice service, ElevenLabs or Sign-Speak.</li>
-          <li>AI turns your signing into English and speaks it as you. It can be wrong. You can correct a line, or choose in settings to check each one first.</li>
-          <li>Tell the others in the call that you're using it.</li>
+          <li>While Firsthand is on, your camera and the meeting's sound go to Sign-Speak, which may use them to improve its AI. The words you sign go to a voice service, ElevenLabs or Sign-Speak.</li>
+          <li>AI turns your signing into English and speaks it as you. It can be wrong. You see each sentence first, and Esc stops it.</li>
+          <li>A line in the chat tells the others you're using it.</li>
+          <li>By starting, you accept Sign-Speak's <a href="https://www.sign-speak.com/legal/customer" target="_blank" rel="noopener">user agreement</a> and <a href="https://www.sign-speak.com/legal/privacy" target="_blank" rel="noopener">privacy policy</a>.</li>
         </ul>
         <div class="dt-actions">
           <button class="dt-btn dt-btn-primary" data-el="agree" type="button">I agree, start</button>
@@ -317,9 +329,13 @@ const TEMPLATE = /* html */ `
             <button class="dt-link" data-el="pause" type="button" aria-pressed="false">Pause</button>
           </span>
         </div>
-        <div class="dt-alert" data-el="alert" role="status" hidden>📣 Telling the meeting you have something to say…</div>
+        <div class="dt-alert" data-el="alert" role="status" hidden>📣 Telling the meeting you're signing…</div>
         <div class="dt-line">
           <div class="dt-signing" data-el="signingBox" hidden aria-label="Your signing so far"></div>
+          <div class="dt-pending" data-el="pending" hidden>
+            <p><span class="dt-pending-label">About to say</span> <span data-el="pendingText"></span></p>
+            <button class="dt-btn" data-el="stop" type="button" aria-keyshortcuts="Escape">Stop (Esc)</button>
+          </div>
           <p class="dt-speaking" data-el="speakingNow" hidden><span class="dt-speaking-icon" aria-hidden="true">🔊</span> <span data-el="speakingText"></span></p>
           <div class="dt-spoken" data-el="spokenBox" hidden aria-label="Last thing said to the meeting"><ol data-el="spokenList"></ol></div>
           <p class="dt-hint" data-el="idle"></p>

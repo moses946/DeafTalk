@@ -36,8 +36,8 @@ describe('buildSession', () => {
 
 describe('announcement lines', () => {
   it('announces the signer by name, and falls back when there is none', () => {
-    expect(attentionLine('James')).toBe('James has something to say.');
-    expect(attentionLine('')).toBe('A Deaf participant has something to say.');
+    expect(attentionLine('James')).toBe('James is signing.');
+    expect(attentionLine('')).toBe('A Deaf participant is signing.');
     expect(speakingLine('James', ' Can we go back to slide 3? ')).toBe('James, via ASL: Can we go back to slide 3?');
   });
 

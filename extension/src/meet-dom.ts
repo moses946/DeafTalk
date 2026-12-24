@@ -58,7 +58,15 @@ export async function raiseHand(up: boolean): Promise<boolean> {
   return true;
 }
 
-export async function postChat(text: string): Promise<boolean> {
+/** One line at a time: two posts at once would overwrite each other in Meet's message box. */
+let chatQueue: Promise<unknown> = Promise.resolve();
+export function postChat(text: string): Promise<boolean> {
+  const p = chatQueue.then(() => postChatNow(text));
+  chatQueue = p.catch(() => {});
+  return p;
+}
+
+async function postChatNow(text: string): Promise<boolean> {
   let box = q<HTMLTextAreaElement>('textarea[aria-label*="message" i]');
   if (!box) {
     buttonByLabel(/chat with everyone|open chat|^chat/i)?.click();

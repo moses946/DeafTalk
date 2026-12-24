@@ -1,3 +1,4 @@
+import { loadFont } from '../../shared/src/font.ts';
 import { withDefaults, type ExtSettings } from './protocol.ts';
 
 const form = document.getElementById('form') as HTMLFormElement;
@@ -56,6 +57,9 @@ form.addEventListener('submit', async (e) => {
     announce: (field('announce') as HTMLInputElement).checked,
     reviewBeforeSpeaking: (field('reviewBeforeSpeaking') as HTMLInputElement).checked,
     handsFree: (field('handsFree') as HTMLInputElement).checked,
+    sayImSigning: (field('sayImSigning') as HTMLInputElement).checked,
+    stopWindowMs: Number(field('stopWindowMs').value),
+    tellMeeting: (field('tellMeeting') as HTMLInputElement).checked,
     speakEarly: (field('speakEarly') as HTMLInputElement).checked,
     includeMic: (field('includeMic') as HTMLInputElement).checked,
     monitorOwnVoice: (field('monitorOwnVoice') as HTMLInputElement).checked,
@@ -66,4 +70,5 @@ form.addEventListener('submit', async (e) => {
   status.textContent = 'Saved. Reload your Meet tab to use the new settings.';
 });
 
+void loadFont();
 void load();

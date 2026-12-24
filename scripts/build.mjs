@@ -3,7 +3,7 @@ import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { zipDir } from './zip.mjs';
 
-const common = { bundle: true, target: 'chrome111', loader: { '.css': 'text', '.svg': 'text' }, logLevel: 'warning', legalComments: 'none' };
+const common = { bundle: true, target: 'chrome111', loader: { '.woff2': 'binary', '.css': 'text', '.svg': 'text' }, logLevel: 'warning', legalComments: 'none' };
 
 // --- extension
 mkdirSync('dist/extension/icons', { recursive: true });
@@ -15,6 +15,8 @@ await build({ ...common, entryPoints: ['extension/src/offscreen.ts'], format: 'e
 cpSync('extension/static/offscreen.html', 'dist/extension/offscreen.html');
 cpSync('extension/static/manifest.json', 'dist/extension/manifest.json');
 cpSync('extension/static/options.html', 'dist/extension/options.html');
+// Atkinson Hyperlegible is bundled (shared/src/font.ts); its licence travels with it.
+cpSync('node_modules/@fontsource/atkinson-hyperlegible/LICENSE', 'dist/extension/FONT-LICENSE.txt');
 const theme = readFileSync('shared/src/theme.css', 'utf8');
 writeFileSync('dist/extension/options.css', theme + '\n' + readFileSync('extension/static/options-page.css', 'utf8'));
 if (existsSync('extension/static/icons')) cpSync('extension/static/icons', 'dist/extension/icons', { recursive: true });

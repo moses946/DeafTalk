@@ -99,7 +99,7 @@ export function buildSession(opts: SessionOptions = {}): {
 
 /** What the person who signed is announced as, before their words are spoken. */
 export function attentionLine(name: string): string {
-  return `${cleanName(name)} has something to say.`;
+  return `${cleanName(name)} is signing.`;
 }
 
 export function speakingLine(name: string, text: string): string {
@@ -109,4 +109,9 @@ export function speakingLine(name: string, text: string): string {
 export function cleanName(name: string): string {
   const n = (name ?? '').replace(/[^\p{L}\p{N} .'-]/gu, '').trim().slice(0, 40);
   return n || 'A Deaf participant';
+}
+
+/** Posted once in the meeting's chat, so nobody's voice is processed without being told. */
+export function noticeLine(name: string): string {
+  return `${cleanName(name)} is using Firsthand to sign in this meeting. An AI turns their ASL into the voice you hear, and it can make mistakes. While it is on, this meeting's sound goes to Sign-Speak so it can be signed for them.`;
 }
