@@ -62,8 +62,8 @@ You need Chrome or Edge 116 or newer, on a computer. The [website](https://first
 1. Download [`firsthand-extension.zip`](https://firsthand-74uy.onrender.com/firsthand-extension.zip) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
 3. In the settings page that opens, enter your name and click **Save**.
-4. Pin the Firsthand icon: click the puzzle piece in Chrome's toolbar, then the pin.
-5. Join a Google Meet call and click the icon once, or press <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>. It shows **ON** and the panel opens.
+4. Optional: pin the Firsthand icon (click the puzzle piece in Chrome's toolbar, then the pin). Clicking it in a call also starts Firsthand, without Chrome's question.
+5. Join a Google Meet call. The Firsthand panel opens at the bottom right. Click **Start Firsthand**, and when Chrome asks to share this tab, accept and keep tab audio on. That lets the avatar sign what others say.
 6. Sign a sentence, then lower your hands. The call hears it.
 
 **Testing alone?** Join the same call from your phone and talk there to see the avatar sign. To hear your own signed words, turn on *Also play my Firsthand voice on this computer* in settings, and use headphones.
@@ -209,7 +209,7 @@ The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Sp
 | Problem | Try this |
 |---|---|
 | No panel in Meet | Join the call first; it doesn't show in the waiting room. Reload the Meet tab if it was open when you installed Firsthand. |
-| The avatar isn't signing | Check that the icon shows **ON**. The avatar signs what other people say, not your own words. |
+| The avatar isn't signing | If the panel shows **Hear the meeting**, click it, accept Chrome's question and keep tab audio on. The avatar signs what other people say, not your own words. |
 | Colleagues don't hear you | Leave the call, reload the tab and join again, so Firsthand is there when Meet asks for the microphone. |
 | You don't hear your own voice | That's normal: it goes to the others. See *Testing alone* above. |
 | It reacts to movement that isn't signing | Press **Pause**, or turn off hands-free in settings and use <kbd>Alt</kbd>+<kbd>S</kbd>. |

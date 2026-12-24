@@ -41,6 +41,10 @@ export interface Platform {
    * Resolves with the audio track; rejects if the user declines or shares no audio.
    */
   captureMeetingAudio?(): Promise<MediaStreamTrack>;
+  /** Whether Start should ask to hear the meeting (false in sample mode). Default true. */
+  wantsMeetingAudio?(): boolean;
+  /** Stop every capture of the meeting's sound: the user turned Firsthand off. */
+  stopMeetingAudio?(): void;
   /** Speak text to the meeting (into the mic in Meet, out loud in the demo). Resolves when done. */
   speak(text: string): Promise<void>;
   /** Start fetching the voice for text that will be spoken soon (optional; speeds up speak()). */
@@ -195,6 +199,7 @@ export class Controller {
   private listeners = new Set<(s: Snapshot) => void>();
   private awaitingDone = false;
   private camera: MediaStreamTrack | null = null;
+  private starting = false;
   /** chat/text null: a chunk of a sentence, recorded once the whole sentence is done. */
   private queue: QueueItem[] = [];
   private told = false;
@@ -254,6 +259,31 @@ export class Controller {
     return cleanName(this.settings.name);
   }
 
+  /**
+   * The one button that turns everything on. It must run inside a click: it asks to share this
+   * tab's sound (unless the meeting is already heard), then starts the camera and the session.
+   * Declining the share still starts Firsthand; the panel then offers "Hear the meeting".
+   */
+  async start() {
+    if (this.starting || (this.snap.turn !== 'off' && this.snap.turn !== 'error')) return;
+    if (this.settings.consented === false) return this.connect(); // shows the privacy step first
+    this.starting = true;
+    try {
+      if (this.p.captureMeetingAudio && !this.snap.hearingMeeting && (this.p.wantsMeetingAudio?.() ?? true)) await this.hearMeeting();
+      await this.connect();
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /** Turn everything off: the session, the camera and the meeting's sound. */
+  async turnOff() {
+    this.p.stopMeetingAudio?.();
+    this.set({ hearingMeeting: false });
+    await this.disconnect();
+    this.set({ message: null });
+  }
+
   async connect() {
     if (this.snap.turn !== 'off' && this.snap.turn !== 'error') return;
     if (this.settings.consented === false) {
@@ -279,7 +309,7 @@ export class Controller {
     if (!agree) return;
     this.settings.consented = true;
     this.p.saveConsent?.();
-    await this.connect();
+    await this.start();
   }
 
   /**
@@ -292,8 +322,8 @@ export class Controller {
   }
 
   /**
-   * The fallback "share this tab's sound" link: capture the meeting's audio through a tab share.
-   * Normally not needed: the platform hears the meeting by itself (meetingAudio()).
+   * Hear the meeting through a share of this tab's sound. Part of start(), and behind the
+   * "Hear the meeting" button if that was declined. Not needed after a toolbar-icon click.
    */
   async hearMeeting() {
     if (!this.p.captureMeetingAudio) return;
@@ -305,7 +335,7 @@ export class Controller {
         hearingMeeting: false,
         message: {
           kind: 'info',
-          text: 'Tab sound was not shared. To try again, choose this tab and keep “Also share tab audio” on.',
+          text: 'Tab sound was not shared, so the avatar can’t sign what others say. To try again, press Hear the meeting and keep tab audio on.',
         },
       });
       return;
@@ -321,6 +351,8 @@ export class Controller {
   async disconnect() {
     clearInterval(this.limitTimer);
     await this.engine.stop();
+    this.camera?.stop(); // turns the camera light off
+    this.camera = null;
     this.relay.dispose();
     // A sentence still in its stop window must not be spoken after Firsthand is turned off.
     while (this.queue.some((i) => i.holdMs)) this.stopPending();

@@ -50,7 +50,7 @@ flowchart LR
 
 - **Meet Media API:** receive-only (it cannot put a voice into the call), every participant must be in Google's Developer Preview, and it shuts down on 15 Jan 2027.
 - **Meet add-ons:** can't access meeting audio or send audio, need a Workspace account, and need Google review before anyone outside the workspace could install one.
-- **Extension:** hears the meeting by capturing the tab's sound (one click on the toolbar icon) and speaks through Meet's own microphone. Hearing colleagues install nothing.
+- **Extension:** hears the meeting by capturing the tab's sound (the panel's Start button, or one click on the toolbar icon) and speaks through Meet's own microphone. Hearing colleagues install nothing.
 
 ## Design decisions
 
@@ -60,7 +60,8 @@ flowchart LR
 - **"James is signing":** in a call, sound gives you the floor, and the translation takes seconds. The announcement plays once per turn, after 0.3 seconds of signing so a stray movement doesn't interrupt anyone, and its voice is fetched in advance.
 - **Tell the meeting:** one chat line at the start of each call, because colleagues' voices go to Sign-Speak too.
 - **Attribution:** the voice comes from the signer's own Meet tile, and each sentence is posted in chat as "<name> (via ASL): …", so there is a written record that it was signed. "James is signing" is said at the start of each turn unless turned off.
-- **Hearing the meeting:** `chrome.tabCapture`, because the incoming WebRTC tracks in Meet's page read as silence when we measured them. Hooking those tracks and sharing the tab by hand remain as fallbacks.
+- **One button to start:** the panel's Start button shares this tab's sound with `getDisplayMedia({ preferCurrentTab })`, starts the camera and connects. Chrome asks once per call: it only allows `chrome.tabCapture`, which has no prompt, after a click on the extension's own toolbar icon or its shortcut, so that stays as a second way to start.
+- **Hearing the meeting:** `chrome.tabCapture` or a tab share, because the incoming WebRTC tracks in Meet's page read as silence when we measured them. Hooking those tracks remains as a fallback.
 - **Unmute only to speak:** many Deaf users keep Meet muted. Firsthand unmutes, speaks, then mutes again shortly after (one unmute per line, chime included). The real microphone is excluded from the mix by default.
 - **Network from the background worker:** content-script requests from `https://meet.google.com` to a local or self-hosted server hit mixed-content and private-network rules. The background worker fetches only allowlisted URLs (the server's routes and Sign-Speak's call endpoints).
 - **Graceful degradation:** each Meet helper (hand, chat, mute) fails quietly. The voice and the panel work without them.

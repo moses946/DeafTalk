@@ -111,6 +111,11 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     return;
   }
   if (m?.kind === 'open-options') void chrome.runtime.openOptionsPage();
+  if (m?.kind === 'stop-capture') {
+    void capturedTab().then((t) => {
+      if (t !== null && t === sender.tab?.id) void stopCapture();
+    });
+  }
   if (m?.kind === 'fetch') {
     void doFetch(m.req).then(reply);
     return true; // async reply

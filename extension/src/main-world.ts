@@ -93,11 +93,12 @@ declare global {
   const origGUM = md.getUserMedia.bind(md);
   // Kept before Meet loads, in case Meet wraps it for its own screen sharing.
   const origGDM = md.getDisplayMedia.bind(md);
-  /** The meeting's sound, from sharing this tab's audio (the fallback link in the panel). */
+  /** The meeting's sound, from sharing this tab's audio (the panel's Start button). */
   let tabAudio: MediaStreamTrack | null = null;
+  let stopShare: (() => void) | null = null;
   /**
    * The meeting's sound from Firsthand's toolbar icon: chrome.tabCapture in an offscreen
-   * document (as the Signvrse meeting capture does), sent here as PCM. The preferred path.
+   * document (as the Signvrse meeting capture does), sent here as PCM. Chrome shows no prompt for it.
    */
   let iconAudio: PcmTrack | null = null;
   let iconOn = false;
@@ -109,6 +110,7 @@ declare global {
     if (on) {
       iconAudio ??= new PcmTrack();
       // One click does it all: start Firsthand if it isn't running yet.
+      // connect(), not start(): the sound is already coming, so there is nothing to ask for.
       if (c.snap.turn === 'off' || c.snap.turn === 'error') void c.connect();
       void c.useMeetingAudio(iconAudio.track);
     } else void c.useMeetingAudio(null);
@@ -274,14 +276,21 @@ declare global {
         s.getTracks().forEach((t) => t.stop());
         throw new Error('no tab audio shared');
       }
-      tabAudio?.stop();
+      stopShare?.();
       tabAudio = audio;
-      audio.addEventListener('ended', () => {
+      const stop = (stopShare = () => {
         if (tabAudio === audio) tabAudio = null;
+        if (stopShare === stop) stopShare = null;
         s.getTracks().forEach((t) => t.stop());
       });
+      audio.addEventListener('ended', stop);
       console.info('[Firsthand] hearing the meeting through the shared tab');
       return audio;
+    },
+    wantsMeetingAudio: () => !settings?.sampleMode && !iconOn,
+    stopMeetingAudio() {
+      stopShare?.();
+      if (iconOn) send({ kind: 'stop-capture' });
     },
     prefetch(text: string) {
       if (prefetched.has(text)) return;

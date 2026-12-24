@@ -146,6 +146,28 @@ test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flo
   }
 });
 
+// One button on the page turns everything on: no toolbar icon and no key combination.
+test('Start button: hears the meeting through this tab, and off stops it', { timeout: 60_000 }, async () => {
+  const ctx = await launch({ sampleMode: false, handsFree: true }, ['--auto-accept-this-tab-capture']);
+  try {
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => console.error('[pageerror]', e.message));
+    await page.goto('https://meet.google.com/abc-defg-hij');
+    await page.evaluate(() => window.__join());
+    const start = panel(page).getByRole('button', { name: 'Start Firsthand' });
+    await start.waitFor({ timeout: 15_000 });
+    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'start.png') });
+    await axeClean(page);
+    await start.click();
+    await page.waitForFunction(() => window.__firsthand.controller.snap.hearingMeeting, null, { timeout: 10_000 });
+    await panel(page).getByRole('button', { name: 'Turn Firsthand off' }).click({ timeout: 20_000 });
+    await start.waitFor({ timeout: 10_000 });
+    assert.equal(await page.evaluate(() => window.__firsthand.controller.snap.hearingMeeting), false);
+  } finally {
+    await ctx.close();
+  }
+});
+
 // Hands-free with the shipped defaults: no keys pressed, no review.
 test('hands-free (default settings): signing detected -> spoken into the mic, no keys', { timeout: 120_000 }, async () => {
   // Only the name, server and sample mode are set; everything else is the extension's default.

@@ -91,7 +91,8 @@ export type ToBridge =
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'hello' }
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'fetch'; id: number; req: FetchRequest }
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'open-options' }
-  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'save-consent' };
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'save-consent' }
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'stop-capture' };
 
 export type ToPage =
   | { tag: typeof TAG; dir: 'to-page'; kind: 'settings'; settings: ExtSettings }

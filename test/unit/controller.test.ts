@@ -396,7 +396,53 @@ describe('Controller hearing the meeting (tab audio)', () => {
     return t;
   };
 
-  it('Start does not ask for a tab share; the fallback link hands tab audio to the session', async () => {
+  it('the Start button asks for the tab sound once, then starts; off stops the share', async () => {
+    const track = fakeTrack();
+    let asked = 0;
+    const { c } = withCapture(async () => (asked++, track));
+    let stopped = 0;
+    (c as any).p.stopMeetingAudio = () => stopped++;
+    await Promise.all([c.start(), c.start()]); // a double click
+    expect(asked).toBe(1);
+    expect(c.snap).toMatchObject({ turn: 'ready', hearingMeeting: true });
+    await c.disconnect(); // e.g. paused for being idle: the share is still there
+    await c.start();
+    expect(asked).toBe(1);
+    await c.turnOff();
+    expect(stopped).toBe(1);
+    expect(c.snap).toMatchObject({ turn: 'off', hearingMeeting: false });
+  });
+
+  it('Start still works when the share is declined, and never asks before consent or in sample mode', async () => {
+    let asked = 0;
+    const { c } = withCapture(async () => {
+      asked++;
+      throw new Error('NotAllowedError');
+    });
+    c.settings.consented = false;
+    await c.start();
+    expect(asked).toBe(0);
+    expect(c.snap.askConsent).toBe(true);
+    await c.answerConsent(true);
+    expect(asked).toBe(1);
+    expect(c.snap).toMatchObject({ turn: 'ready', hearingMeeting: false });
+    await c.turnOff();
+    (c as any).p.wantsMeetingAudio = () => false;
+    await c.start();
+    expect(asked).toBe(1);
+    expect(c.snap.turn).toBe('ready');
+  });
+
+  it('turning off releases the camera', async () => {
+    const { c } = withCapture(async () => fakeTrack());
+    let stopped = 0;
+    (c as any).p.getCamera = async () => ({ stop: () => stopped++ });
+    await c.start();
+    await c.turnOff();
+    expect(stopped).toBe(1);
+  });
+
+  it('a toolbar-icon start does not ask for a tab share; the button hands tab audio to the session', async () => {
     const track = fakeTrack();
     let asked = 0;
     const { c, audio } = withCapture(async () => (asked++, track));

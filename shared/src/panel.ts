@@ -60,7 +60,8 @@ export class Panel {
 
   private wire() {
     const { $, c } = this;
-    $.connect.addEventListener('click', () => void c.connect());
+    $.connect.addEventListener('click', () => void c.start());
+    $.off.addEventListener('click', () => void c.turnOff());
     $.stop.addEventListener('click', () => c.stopPending());
     $.agree.addEventListener('click', () => void c.answerConsent(true));
     $.decline.addEventListener('click', () => void c.answerConsent(false));
@@ -161,7 +162,9 @@ export class Panel {
     if ($.caption.textContent !== caption) $.caption.textContent = caption;
     // Screen readers get finished lines only, not every partial word.
     if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
-    // Fallback only: offered while nothing has been heard yet (Firsthand normally hears Meet by itself).
+    $.off.hidden = s.turn === 'off' || s.turn === 'error';
+    $.startHint.hidden = !s.canHearMeeting || s.hearingMeeting || !!this.o.badge;
+    // Offered when Start's request to share the tab's sound was declined, or the share was stopped.
     $.hear.hidden = !s.canHearMeeting || s.clipMode || s.hearingMeeting || !live || !!caption;
 
     // ---- Part 2: you. What is being said for you, and Correct. ----
@@ -288,6 +291,7 @@ const TEMPLATE = /* html */ `
       <h2 class="dt-title">Firsthand</h2>
       <span class="dt-badge" data-el="badge" hidden></span>
       <span class="dt-status" data-el="status" data-turn="off">Off</span>
+      <button class="dt-icon" data-el="off" type="button" aria-label="Turn Firsthand off" title="Turn off" hidden>⏻</button>
       <button class="dt-icon" data-el="settings" type="button" aria-label="Settings" title="Settings">⚙</button>
       <button class="dt-icon" data-el="minimize" type="button" aria-expanded="true" aria-label="Hide panel" title="Hide">–</button>
     </div>
@@ -300,7 +304,10 @@ const TEMPLATE = /* html */ `
           </div>
           <p class="dt-captions" data-el="caption" aria-hidden="true" hidden></p>
         </div>
-        <p class="dt-hint dt-hear" data-el="hear" hidden>To hear the meeting, click the Firsthand icon in Chrome's toolbar (<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>), or <button class="dt-link" data-el="hearBtn" type="button">share this tab's sound</button>.</p>
+        <div class="dt-hear" data-el="hear" hidden>
+          <button class="dt-btn dt-btn-wide" data-el="hearBtn" type="button">Hear the meeting</button>
+          <p class="dt-hint">Chrome will ask to share this tab. Keep tab audio on.</p>
+        </div>
       </section>
 
       <section class="dt-consent" data-el="consent" aria-labelledby="dt-consent-title" hidden>
@@ -317,8 +324,9 @@ const TEMPLATE = /* html */ `
         </div>
       </section>
 
-      <div data-el="connectRow" class="dt-actions">
-        <button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start Firsthand</button>
+      <div data-el="connectRow">
+        <div class="dt-actions"><button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start Firsthand</button></div>
+        <p class="dt-hint dt-hear" data-el="startHint">Chrome will ask to share this tab, so the avatar can sign what others say. Accept, and keep tab audio on.</p>
       </div>
 
       <section class="dt-you" data-el="you" aria-label="You" hidden>
