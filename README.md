@@ -21,7 +21,7 @@ Firsthand is a Chrome extension for Deaf people who sign. You sign to your camer
 
 ![A meeting on the left and the Firsthand panel on the right, with the avatar signing a colleague's words](docs/screenshot-signing.png)
 
-> **Trying it for the first time?** The [browser demo](https://firsthand-74uy.onrender.com/try.html) needs no installation or camera. Turn your sound on. The first load can take up to a minute while the free server wakes.
+> **Trying it for the first time?** The [browser demo](https://firsthand-74uy.onrender.com/try.html) needs no installation or camera. Turn your sound on. The first load can take up to a minute while the server wakes.
 
 ## Contents
 
@@ -173,8 +173,8 @@ sequenceDiagram
 
 | Check | Result |
 |---|---|
-| From IRIS 5 noticing that signing stopped to the voice starting | 1.7 seconds in 12 of 12 sentences, over three runs (26 Dec 2026) |
-| A human signer, from a small, low-resolution clip | IRIS 5 got 2 of 3 sentences, with 0.89 confidence (19 Dec 2026) |
+| From IRIS 5 noticing that signing stopped to the voice starting | 1.7 seconds in 12 of 12 sentences, over three runs |
+| A human signer, from a small, low-resolution clip | IRIS 5 got 2 of 3 sentences, with 0.89 confidence |
 | Accessibility scan of the panel and demo (axe-core) | No WCAG 2.2 AA violations |
 
 The timing comes from an [automated check](.github/workflows/live.yml) with the real IRIS 5 and the hosted server, and a clip of Sign-Speak's avatar played through a fake camera, not from a person in a live call. It shows speed, not accuracy: IRIS 5 read that clip differently each time, and only 3 of the 12 spoken sentences were right or nearly right, some of the wrong ones with 0.99 confidence. We have not yet measured how well it reads real signers live.
@@ -247,7 +247,6 @@ web-demo/    the website and browser demo
 ## Credits
 
 - Sign recognition, speech recognition, the signing avatar and the backup voice are by [Sign-Speak](https://www.sign-speak.com). The hosted voice is by [ElevenLabs](https://elevenlabs.io).
-- The logo shows the ASL sign MEETING. Its hands were redrawn, with an AI image tool, from Sign-Speak's avatar making the sign.
 - Built for the [IRIS 5 Hackathon](https://www.sign-speak.com/hackathon).
 
 ## Licence
