@@ -93,9 +93,10 @@ export class MicMixer {
   }
 
   /** Play encoded audio (MP3) into the mix. Resolves when it has finished playing. */
-  async play(encoded: ArrayBuffer, { gain = 1 }: { gain?: number } = {}): Promise<void> {
+  async play(encoded: ArrayBuffer, { gain = 1, onStart }: { gain?: number; onStart?: () => void } = {}): Promise<void> {
     if (this.ctx.state === 'suspended') await this.ctx.resume().catch(() => {});
     const buffer = await this.ctx.decodeAudioData(encoded.slice(0));
+    onStart?.();
     await this.playBuffer(buffer, gain);
   }
 

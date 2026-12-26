@@ -603,6 +603,29 @@ describe('Controller: stop window, meaning check, announcement, notice', () => {
     expect(spoken).toEqual(['Checked.']);
   });
 
+  it('never holds speech past 1.7 s after the signer stopped, unless they chose a longer window', () => {
+    let t = 1_000_000;
+    const { c } = setup({ ...hf, stopWindowMs: 1500 });
+    (c as any).now = () => t;
+    (c as any).stoppedAt = t - 400; // the text took 0.4 s
+    expect((c as any).stopWindow('Yes.')).toBe(1300);
+    t += 3000; // the text came late: speak at once
+    expect((c as any).stopWindow('Yes.')).toBe(0);
+    c.settings.stopWindowMs = 3000;
+    expect((c as any).stopWindow('Yes.')).toBe(3000);
+  });
+
+  it('fetches the voice from the draft as soon as the signer stops', async () => {
+    const { c, emit } = setup(hf);
+    const fetched: string[] = [];
+    (c as any).p.prefetch = (x: string) => fetched.push(x);
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    emit(delta('Thank you.'));
+    emit({ type: 'sign_activity_detection.activity', state: 'idle' });
+    expect(fetched).toEqual(['Thank you.']);
+  });
+
   it('gives longer sentences more time, up to a limit', () => {
     const { c } = setup({ ...hf, stopWindowMs: 1500 });
     expect((c as any).stopWindow('Yes.')).toBe(1500);

@@ -92,14 +92,17 @@ export type ToBridge =
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'fetch'; id: number; req: FetchRequest }
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'open-options' }
   | { tag: typeof TAG; dir: 'to-bridge'; kind: 'save-consent' }
-  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'stop-capture' };
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'stop-capture' }
+  /** Mark the toolbar icon while the user still has to click it. */
+  | { tag: typeof TAG; dir: 'to-bridge'; kind: 'nudge'; on: boolean };
 
 export type ToPage =
   | { tag: typeof TAG; dir: 'to-page'; kind: 'settings'; settings: ExtSettings }
   | { tag: typeof TAG; dir: 'to-page'; kind: 'fetch-result'; id: number; res: FetchResponse }
   /** The meeting's sound captured by the toolbar icon: 16-bit mono PCM, base64. */
   | { tag: typeof TAG; dir: 'to-page'; kind: 'tab-audio-pcm'; pcm: string; rate: number }
-  | { tag: typeof TAG; dir: 'to-page'; kind: 'tab-audio-state'; on: boolean; error?: string };
+  | { tag: typeof TAG; dir: 'to-page'; kind: 'tab-audio-state'; on: boolean; error?: string }
+  | { tag: typeof TAG; dir: 'to-page'; kind: 'icon-pinned'; pinned: boolean };
 
 /** URLs the bridge will fetch for the page: our server's two routes and Sign-Speak's call endpoints. */
 export function fetchAllowed(url: string, serverUrl: string): boolean {

@@ -18,7 +18,7 @@ import { TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBr
 
 declare global {
   interface Window {
-    __firsthand?: { controller?: Controller; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; state?: string; text?: string; error?: string }[] };
+    __firsthand?: { controller?: Controller; panel?: Panel; mixer: MicMixer; remote: RemoteAudioCollector; settings?: ExtSettings; events?: { t: number; type: string; state?: string; text?: string; error?: string }[] };
   }
 }
 
@@ -49,6 +49,7 @@ declare global {
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       (iconAudio ??= new PcmTrack()).push(new Int16Array(bytes.buffer), m.rate);
     }
+    if (m.kind === 'icon-pinned') state.panel?.setIconPinned(m.pinned);
     if (m.kind === 'tab-audio-state') onIconCapture(m.on, m.error);
     if (m.kind === 'fetch-result') {
       waiting.get(m.id)?.(m.res);
@@ -249,7 +250,7 @@ declare global {
       return new FallbackEngine(live, clip, (reason) => h.onEvent({ type: 'firsthand.fallback', reason }), () => rt.state);
     },
     async mint(): Promise<MintedSession> {
-      const r = await api('/api/session', { model: settings?.model, continuous: !!settings?.speakEarly && !settings?.reviewBeforeSpeaking, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });
+      const r = await api('/api/session', { model: settings?.model, handsFree: settings?.handsFree, avatar: settings?.avatar, background: '#F3F2F1' });
       if (!r.ok) throw new Error(errorOf(r));
       return JSON.parse(r.text!);
     },
@@ -298,7 +299,7 @@ declare global {
       // Keep the cache small: drop the oldest.
       if (prefetched.size > 8) prefetched.delete(prefetched.keys().next().value as string);
     },
-    async speak(text: string) {
+    async speak(text: string, onStart?: () => void) {
       // Start fetching the voice right away; Meet's unmute happens while it downloads.
       const fetching = prefetched.get(text) ?? voiceFor(text);
       prefetched.delete(text);
@@ -312,7 +313,7 @@ declare global {
           chimeNext = false;
           await mixer.chime();
         }
-        await mixer.play(r.data);
+        await mixer.play(r.data, { onStart });
       });
     },
     // The chime plays right before the next spoken line (the announcement).
@@ -337,12 +338,15 @@ declare global {
     const controller = new Controller(platform, toControllerSettings(s));
     state.controller = controller;
     void loadFont();
-    new Panel(controller, document.body, {
+    const panel = new Panel(controller, document.body, {
       floating: true,
       captionSize: s.captionSize,
       badge: s.sampleMode ? 'Sample' : undefined,
       onSettings: () => send({ kind: 'open-options' }),
+      // Chrome only lets the toolbar icon hear the tab without a prompt, so point the user to it.
+      onNudge: s.sampleMode ? undefined : (on) => send({ kind: 'nudge', on }),
     });
+    state.panel = panel;
     // Meeting audio may only appear after the panel is up (or after others join).
     remote.onChange = (track) => {
       // A tab capture, when there is one, already carries everyone; it wins.

@@ -63,6 +63,15 @@ async function stopCapture(notify = true) {
   }
 }
 
+/** Mark the icon with "!" while the user still has to click it. Replies whether it is pinned. */
+async function nudge(tabId: number, on: boolean): Promise<boolean> {
+  if ((await capturedTab()) !== tabId) {
+    await chrome.action.setBadgeBackgroundColor({ tabId, color: '#ffdd00' });
+    await chrome.action.setBadgeText({ tabId, text: on ? '!' : '' });
+  }
+  return (await chrome.action.getUserSettings()).isOnToolbar !== false;
+}
+
 chrome.action.onClicked.addListener(async (tab) => {
   if (!tab.id || !tab.url?.startsWith('https://meet.google.com/')) return void chrome.runtime.openOptionsPage();
   // A second click on the same tab stops; a click on another Meet tab moves the capture there.
@@ -115,6 +124,10 @@ chrome.runtime.onMessage.addListener((m, sender, reply) => {
     void capturedTab().then((t) => {
       if (t !== null && t === sender.tab?.id) void stopCapture();
     });
+  }
+  if (m?.kind === 'nudge' && sender.tab?.id) {
+    void nudge(sender.tab.id, !!m.on).then(reply);
+    return true; // async reply
   }
   if (m?.kind === 'fetch') {
     void doFetch(m.req).then(reply);

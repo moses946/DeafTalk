@@ -146,8 +146,8 @@ test('Firsthand in (mock) Google Meet: sign flow speaks into the mic; listen flo
   }
 });
 
-// One button on the page turns everything on: no toolbar icon and no key combination.
-test('Start button: hears the meeting through this tab, and off stops it', { timeout: 60_000 }, async () => {
+// The page points to the toolbar icon (Playwright can't click it), and offers a way without it.
+test('notice: click the Firsthand icon; starting from the panel works too, and off stops it', { timeout: 60_000 }, async () => {
   const ctx = await launch({ sampleMode: false, handsFree: true }, ['--auto-accept-this-tab-capture']);
   try {
     const page = await ctx.newPage();
@@ -156,10 +156,21 @@ test('Start button: hears the meeting through this tab, and off stops it', { tim
     await page.evaluate(() => window.__join());
     const start = panel(page).getByRole('button', { name: 'Start Firsthand' });
     await start.waitFor({ timeout: 15_000 });
-    if (process.env.SHOT_DIR) await panel(page).locator('.dt-panel').screenshot({ path: join(process.env.SHOT_DIR, 'start.png') });
+    const nudge = panel(page).locator('.dt-nudge');
+    await nudge.getByText('Click the Firsthand icon to start').waitFor();
+    // A fresh profile hasn't pinned the icon, so the notice says where to find it.
+    await nudge.getByText(/puzzle piece/).waitFor({ timeout: 5000 });
+    const badge = () => ctx.serviceWorkers()[0].evaluate(async () => {
+      const [tab] = await chrome.tabs.query({ url: 'https://meet.google.com/*' });
+      return chrome.action.getBadgeText({ tabId: tab.id });
+    });
+    assert.equal(await badge(), '!');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, 'notice.png') });
     await axeClean(page);
     await start.click();
     await page.waitForFunction(() => window.__firsthand.controller.snap.hearingMeeting, null, { timeout: 10_000 });
+    assert.equal(await nudge.isVisible(), false, 'the notice goes away once started');
+    assert.equal(await badge(), '');
     await panel(page).getByRole('button', { name: 'Turn Firsthand off' }).click({ timeout: 20_000 });
     await start.waitFor({ timeout: 10_000 });
     assert.equal(await page.evaluate(() => window.__firsthand.controller.snap.hearingMeeting), false);
@@ -379,7 +390,7 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     const page = await ctx.newPage();
     page.on('console', (m) => {
       const t = m.text();
-      if (/^\[Firsthand (signing|audio)\]/.test(t)) logs.push(t);
+      if (/^\[Firsthand (signing|audio|timing)\]/.test(t)) logs.push(t);
       if (m.type() === 'error') console.log('[page]', t);
     });
     page.on('pageerror', (e) => console.log('[pageerror]', e.message));
@@ -403,6 +414,14 @@ test('extension hands-free with real IRIS 5 (default settings): signing -> spoke
     console.log({ text, loud, logs, chat: meetLog.filter((e) => e.startsWith('chat:')) });
     assert.match(text, /[a-z]{2,}/i, 'IRIS 5 returned text (its reading of the avatar clip varies between runs)');
     assert.ok(logs.some((l) => l.startsWith('[Firsthand signing]') && /after you stopped/.test(l)), 'delay was measured from sign activity detection');
+    // The camera clip loops, so measure a few sentences: from signing stopped to the voice.
+    const delays = () => logs.map((l) => l.match(/voice started ([\d.]+) s/)?.[1]).filter(Boolean).map(Number);
+    const until = Date.now() + 80_000;
+    while (delays().length < 4 && Date.now() < until) await page.waitForTimeout(500);
+    console.log(logs.join('\n'));
+    const d = delays().sort((a, b) => a - b);
+    console.log('stopped signing -> voice, seconds:', d);
+    assert.ok(d.length && d[Math.floor(d.length / 2)] <= 2, 'the voice starts within 2 s (median)');
     assert.ok(loud > 0.02, `the sentence was spoken into the mic (${loud})`);
     assert.ok(meetLog.includes(`chat:James (via ASL): ${text}`), 'chat line posted');
   } finally {

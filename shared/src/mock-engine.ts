@@ -102,7 +102,7 @@ export class MockEngine implements Engine {
     );
     const end = 350 * words.length + 400;
     this.later(end, () => this.h.onEvent({ type: 'sign_activity_detection.activity', state: 'idle' }));
-    this.later(end + 1900, () =>
+    this.later(end + 400, () =>
       this.h.onEvent({ type: 'slr.transcript.done', text: sentence, confidence, segments: [{ id: 's1', text: sentence, status: 'final' }] }),
     );
   }

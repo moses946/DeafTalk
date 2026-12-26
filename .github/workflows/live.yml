@@ -1,0 +1,24 @@
+# Runs one real hands-free IRIS 5 session against the hosted server and measures the delay from
+# the signer stopping to the voice. Uses a little Sign-Speak credit, so it only runs by hand.
+name: Live delay check
+on:
+  workflow_dispatch:
+  push:
+    branches: [feat/stay-in-control]
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y ffmpeg
+      - run: npm run smoke
+        env:
+          ONLY: measured delay

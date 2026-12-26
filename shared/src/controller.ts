@@ -46,7 +46,7 @@ export interface Platform {
   /** Stop every capture of the meeting's sound: the user turned Firsthand off. */
   stopMeetingAudio?(): void;
   /** Speak text to the meeting (into the mic in Meet, out loud in the demo). Resolves when done. */
-  speak(text: string): Promise<void>;
+  speak(text: string, onStart?: () => void): Promise<void>;
   /** Start fetching the voice for text that will be spoken soon (optional; speeds up speak()). */
   prefetch?(text: string): void;
   /** Whether this page may play audio right now ('suspended' = blocked until a click). */
@@ -145,6 +145,8 @@ export const TURN_GAP_MS = 30_000;
 
 /** Signing must last this long before it is announced, so a stray movement doesn't interrupt anyone. */
 export const ANNOUNCE_AFTER_MS = 300;
+/** The stop window ends by this long after the signer stopped, so speech starts within 2 seconds. */
+export const SPEAK_BY_MS = 1700;
 
 interface QueueItem {
   say: string;
@@ -153,6 +155,7 @@ interface QueueItem {
   done: () => void;
   /** Spoken without review: how long it is shown first (0: not at all). */
   holdMs: number;
+  stoppedAt: number;
   shownAt?: number;
   wake?: () => void;
 }
@@ -439,16 +442,23 @@ export class Controller {
     // Fetch the voice now, so it is ready when the queue reaches this line.
     this.p.prefetch?.(say);
     return new Promise((done) => {
-      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done, holdMs: stoppable ? this.stopWindow(say) : 0 });
+      this.queue.push({ say, chat, text: chunk ? null : correction ? body : whole, done, holdMs: stoppable ? this.stopWindow(say) : 0, stoppedAt: stoppable ? this.stoppedAt : 0 });
       this.showPending();
       void this.drain();
     });
   }
 
-  /** Time to read a sentence and stop it: the setting, plus a little per word after the sixth. */
+  /**
+   * Time to read a sentence and stop it: the setting, plus a little per word after the sixth.
+   * The standard window never holds speech past SPEAK_BY_MS after the signer stopped; someone who
+   * chose a longer one gets all of it.
+   */
   private stopWindow(text: string): number {
     const base = this.settings.stopWindowMs ?? 0;
-    return base && base + Math.min(1500, 150 * Math.max(0, text.split(/\s+/).length - 6));
+    if (!base) return 0;
+    const full = base + Math.min(1500, 150 * Math.max(0, text.split(/\s+/).length - 6));
+    if (base > 1500 || !this.stoppedAt) return full;
+    return Math.max(0, Math.min(full, this.stoppedAt + SPEAK_BY_MS - this.now()));
   }
 
   /** Show the next unreviewed sentence that has not been spoken yet. */
@@ -512,7 +522,9 @@ export class Controller {
       await this.waitForSound();
       this.set({ speaking: true, nowSpeaking: item.say });
       try {
-        await this.p.speak(item.say);
+        await this.p.speak(item.say, () => {
+          if (item.stoppedAt) console.info(`[Firsthand timing] voice started ${((this.now() - item.stoppedAt) / 1000).toFixed(1)} s after you stopped signing`);
+        });
         this.lastSpokenAt = this.now();
         if (item.chat) void this.p.postChat?.(item.chat);
         if (item.text !== null) {
@@ -647,6 +659,8 @@ export class Controller {
 
   /** When sign activity detection last saw signing start and stop. */
   private signTimes = { start: 0, end: 0 };
+  /** When the signer of the last sentence stopped (0: unknown). */
+  private stoppedAt = 0;
 
   /** One console line per sentence, to measure the real delay: e.g. "text 2.1 s after you stopped". */
   private logTiming(text: string, e: SignSpeakEvent) {
@@ -686,7 +700,11 @@ export class Controller {
       case 'hotsign.activity': {
         const signing = e.state === 'signing';
         if (signing && !this.snap.signerActive) this.signTimes = { start: this.now(), end: 0 };
-        if (!signing && this.snap.signerActive) this.signTimes.end = this.now();
+        if (!signing && this.snap.signerActive) {
+          this.signTimes.end = this.now();
+          // The draft is often the final text already: fetch its voice now.
+          if (this.preview && !this.settings.reviewBeforeSpeaking && !this.chunking && !this.settings.announce) this.p.prefetch?.(this.preview.trim());
+        }
         this.set({ signerActive: signing });
         const dropped = signing && this.dropUnsureDraft();
         if (signing && this.handsFreeActive && this.snap.turn === 'ready') {
@@ -727,6 +745,7 @@ export class Controller {
         const manual = this.awaitingDone;
         this.awaitingDone = false;
         const text = String(e.text ?? '').trim();
+        this.stoppedAt = this.signTimes.end;
         this.logTiming(text, e);
         if (this.chunker.spokenWords) {
           // Part of this sentence is already out: say the rest now, no review (Correct still works).

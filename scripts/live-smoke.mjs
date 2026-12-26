@@ -7,6 +7,7 @@
 // Runs against the hosted server unless FIRSTHAND_SERVER is set. Uses a little Sign-Speak credit.
 //
 //   npm run smoke                       # hosted server
+//   ONLY='measured delay' npm run smoke   # one test, by name
 //   FIRSTHAND_SERVER=http://localhost:8787 npm run smoke
 //
 // Needs ffmpeg, and Playwright's Chromium (`npx playwright install chromium`).
@@ -41,7 +42,7 @@ for (let i = 0; i < 12; i++) {
 }
 
 const files = readdirSync('test/e2e').filter((f) => f.endsWith('.e2e.mjs')).map((f) => join('test/e2e', f));
-const run = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-concurrency=1', ...files], {
+const run = spawnSync(process.execPath, ['--test', '--test-reporter=spec', '--test-concurrency=1', ...(process.env.ONLY ? [`--test-name-pattern=${process.env.ONLY}`] : []), ...files], {
   stdio: 'inherit',
   env: { ...process.env, FIRSTHAND_SERVER: server, IRIS_CAM: cam },
 });

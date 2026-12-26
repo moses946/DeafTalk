@@ -18,6 +18,11 @@ export interface PanelOptions {
   /** Keyboard shortcut to start/finish signing, matched against `KeyboardEvent` (Alt+S by default). */
   hotkey?: (e: KeyboardEvent) => boolean;
   onSettings?: () => void;
+  /**
+   * Set where starting takes a click on the extension's toolbar icon (Meet): the panel then points
+   * to it, and calls this when the pointer appears or goes away.
+   */
+  onNudge?: (on: boolean) => void;
   /** A visible label for non-live modes, e.g. "Sample". */
   badge?: string;
 }
@@ -38,6 +43,7 @@ export class Panel {
   private root: ShadowRoot;
   private $: Record<string, HTMLElement> = {};
   private last: Snapshot | null = null;
+  private nudging = false;
 
   constructor(
     private c: Controller,
@@ -61,6 +67,8 @@ export class Panel {
   private wire() {
     const { $, c } = this;
     $.connect.addEventListener('click', () => void c.start());
+    $.startHere.addEventListener('click', () => void c.start());
+    $.nudgeClose.addEventListener('click', () => ($.nudge.hidden = true));
     $.off.addEventListener('click', () => void c.turnOff());
     $.stop.addEventListener('click', () => c.stopPending());
     $.agree.addEventListener('click', () => void c.answerConsent(true));
@@ -120,6 +128,15 @@ export class Panel {
     if (this.o.floating !== false) this.makeDraggable();
   }
 
+  /** Say where the icon really is: in the toolbar, or behind the puzzle piece. */
+  setIconPinned(pinned: boolean) {
+    const where = pinned
+      ? 'It is at the top right of Chrome, marked with a yellow “!”.'
+      : 'Click the puzzle piece at the top right of Chrome, then Firsthand for Google Meet.';
+    this.$.nudgeWhere.textContent = where;
+    this.$.noticeWhere.textContent = where;
+  }
+
   private toggleSign() {
     const t = this.c.snap.turn;
     if (t === 'ready') void this.c.beginSign();
@@ -163,7 +180,6 @@ export class Panel {
     // Screen readers get finished lines only, not every partial word.
     if (prev && s.captions.length > prev.captions.length) $.srCaptions.textContent = s.captions[s.captions.length - 1];
     $.off.hidden = s.turn === 'off' || s.turn === 'error';
-    $.startHint.hidden = !s.canHearMeeting || s.hearingMeeting || !!this.o.badge;
     // Offered when Start's request to share the tab's sound was declined, or the share was stopped.
     $.hear.hidden = !s.canHearMeeting || s.clipMode || s.hearingMeeting || !live || !!caption;
 
@@ -175,7 +191,16 @@ export class Panel {
       if (this.root.querySelector('.dt-minimized')) $.minimize.click();
       $.agree.focus();
     }
-    $.connectRow.hidden = !(s.turn === 'off' || s.turn === 'error') || s.askConsent;
+    const stopped = (s.turn === 'off' || s.turn === 'error') && !s.askConsent;
+    // Where the toolbar icon starts Firsthand, point to it until it has been clicked.
+    const nudge = !!this.o.onNudge && stopped && !s.hearingMeeting;
+    if (nudge !== this.nudging) {
+      this.nudging = nudge;
+      $.nudge.hidden = !nudge;
+      this.o.onNudge?.(nudge);
+    }
+    $.notice.hidden = !nudge;
+    $.connectRow.hidden = !stopped || (nudge && s.turn === 'off');
     $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start Firsthand';
     $.you.hidden = !live;
 
@@ -285,6 +310,12 @@ function esc(s: string) {
 
 const TEMPLATE = /* html */ `
 <div class="dt-root">
+  <div class="dt-nudge" data-el="nudge" role="status" hidden>
+    <span class="dt-nudge-arrow" aria-hidden="true">↑</span>
+    <span class="dt-logo" aria-hidden="true">${logoSvg}</span>
+    <div><strong>Click the Firsthand icon to start</strong><p data-el="nudgeWhere">It is at the top right of Chrome, marked with a yellow “!”.</p></div>
+    <button class="dt-icon" data-el="nudgeClose" type="button" aria-label="Close this message">✕</button>
+  </div>
   <section class="dt-panel" role="region" aria-label="Firsthand">
     <div class="dt-header">
       <span class="dt-logo" aria-hidden="true">${logoSvg}</span>
@@ -326,7 +357,11 @@ const TEMPLATE = /* html */ `
 
       <div data-el="connectRow">
         <div class="dt-actions"><button class="dt-btn dt-btn-primary dt-btn-wide" data-el="connect" type="button">Start Firsthand</button></div>
-        <p class="dt-hint dt-hear" data-el="startHint">Chrome will ask to share this tab, so the avatar can sign what others say. Accept, and keep tab audio on.</p>
+      </div>
+      <div class="dt-notice" data-el="notice" hidden>
+        <p><strong>Click the Firsthand icon to start</strong></p>
+        <p data-el="noticeWhere">It is at the top right of Chrome, marked with a yellow “!”.</p>
+        <p class="dt-notice-alt">Can't find it? <button class="dt-link" data-el="startHere" type="button">Start Firsthand from here</button> and let Chrome share this tab with its audio.</p>
       </div>
 
       <section class="dt-you" data-el="you" aria-label="You" hidden>

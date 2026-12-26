@@ -262,3 +262,19 @@ p.dt-hear, .dt-hear p { margin: 8px 0 0; }
 .dt-pending p { margin: 0; }
 .dt-pending-label { display: block; font-weight: 700; font-size: 14px; }
 .dt-consent a { color: var(--dt-primary); }
+
+.dt-notice { background: #ffdd00; color: #0b0c0c; border-radius: var(--dt-radius); padding: 12px; font-size: 15px; }
+.dt-notice p { margin: 0 0 4px; }
+.dt-notice strong { font-size: 18px; }
+.dt-notice .dt-notice-alt { margin: 8px 0 0; font-size: 14px; }
+.dt-notice .dt-link, .dt-notice .dt-link:hover { color: #0b0c0c; white-space: normal; }
+/* Top right of the page, right under Chrome's toolbar, where the icon is. */
+.dt-nudge { position: fixed; top: 12px; right: 72px; max-width: min(360px, calc(100vw - 96px)); box-sizing: border-box; display: flex; align-items: center; gap: 10px;
+  background: #ffdd00; color: #0b0c0c; border: 3px solid #0b0c0c; border-radius: 12px; padding: 12px; font-size: 15px; box-shadow: 0 6px 24px rgb(0 0 0 / .4); }
+.dt-nudge[hidden] { display: none; }
+.dt-nudge strong { font-size: 18px; }
+.dt-nudge p { margin: 2px 0 0; }
+.dt-nudge .dt-icon { color: #0b0c0c; }
+.dt-nudge-arrow { font-size: 32px; font-weight: 700; line-height: 1; animation: dt-point 1s ease-in-out infinite alternate; }
+@keyframes dt-point { to { transform: translateY(-6px); } }
+@media (prefers-reduced-motion: reduce) { .dt-nudge-arrow { animation: none; } }

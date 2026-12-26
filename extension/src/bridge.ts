@@ -45,6 +45,9 @@ window.addEventListener('message', (ev) => {
   if (!m || m.tag !== TAG || m.dir !== 'to-bridge') return;
   if (m.kind === 'hello') void load();
   if (m.kind === 'open-options') void chrome.runtime.sendMessage({ kind: 'open-options' });
+  if (m.kind === 'nudge') {
+    void chrome.runtime.sendMessage({ kind: 'nudge', on: m.on }).then((pinned) => post({ kind: 'icon-pinned', pinned: pinned !== false }), () => {});
+  }
   if (m.kind === 'stop-capture') void chrome.runtime.sendMessage({ kind: 'stop-capture' });
   if (m.kind === 'save-consent') void chrome.storage.sync.set({ consented: true });
   if (m.kind === 'fetch') {
