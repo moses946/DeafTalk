@@ -21,8 +21,7 @@ export interface SessionOptions {
   model?: string;
   /**
    * Lock words while the user is still signing (so they can be spoken early). Off by default: in
-   * live checks (26 Dec 2026) it did not make the voice start sooner, and it read the sample
-   * sentence worse (0 of 4 right or nearly right, against 3 of 4 with it off).
+   * live checks (26 Dec 2026) it did not make the voice start sooner.
    */
   continuous?: boolean;
   /** Start and stop recognition automatically when the user starts or stops signing. */

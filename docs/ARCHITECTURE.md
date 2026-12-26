@@ -55,7 +55,7 @@ flowchart LR
 ## Design decisions
 
 - **First languages on both sides:** the signer signs and colleagues speak; voice and avatar carry the meeting, and text is only the record. Nobody has to type or read captions to take part.
-- **Show it, then speak it (default):** waiting for approval made speech too slow for a conversation, so each sentence is shown first (Esc stops it) while its voice is fetched, then spoken. Unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing (continuous mode) is an option, off by default: in live checks it did not start the voice sooner, and it read the sample sentence worse.
+- **Show it, then speak it (default):** waiting for approval made speech too slow for a conversation, so each sentence is shown first (Esc stops it) while its voice is fetched, then spoken. Unsure sentences wait for review, and any line can be corrected in one click. Speaking locked words while still signing (continuous mode) is an option, off by default: in live checks it did not start the voice sooner.
 - **Two readings, one meaning (`shared/src/meaning.ts`):** the live preview (Glimpse) and the final text (View) come from different models. If they disagree about a negation, a number or a day, the sentence waits for the signer even when confidence is high. It can't catch a mistake both models make.
 - **"James is signing":** in a call, sound gives you the floor, and the translation takes seconds. The announcement plays once per turn, after 0.3 seconds of signing so a stray movement doesn't interrupt anyone, and its voice is fetched in advance.
 - **Tell the meeting:** one chat line at the start of each call, because colleagues' voices go to Sign-Speak too.
