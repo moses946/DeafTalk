@@ -157,7 +157,8 @@ export class Panel {
     // ---- Part 1: the meeting, signed. Avatar with what it is signing over it. ----
     const video = $.avatar as HTMLVideoElement;
     if (s.avatarClip) {
-      if (s.avatarClip !== prev?.avatarClip || s.avatarText !== prev?.avatarText) {
+      // Play each clip once: a new clip, or the same one for a new sentence. Not when it ends.
+      if (s.avatarClip !== prev?.avatarClip || (s.avatarText && s.avatarText !== prev?.avatarText)) {
         video.srcObject = null;
         video.src = s.avatarClip;
         video.currentTime = 0;

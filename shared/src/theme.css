@@ -138,7 +138,7 @@
   font-size: var(--dt-caption-size);
   line-height: 1.25;
   text-align: center;
-  max-height: calc(2.5em + 12px);
+  max-height: calc(3.75em + 16px); /* three whole lines */
   overflow-y: auto;
 }
 .dt-captions.dt-live { opacity: 0.85; }

@@ -7,8 +7,8 @@
  *  - Avatar: each sentence is rendered as a video clip (/api/sign, POST /v1/sign/generations).
  *  - Meeting captions: not available in clip mode (they need the live session).
  *
- * The web demo's sample mode also uses it, with a sample signer clip in place of the camera,
- * so even sample mode runs real IRIS 5 recognition.
+ * The web demo's sample mode also uses it, with a sample signer clip in place of the camera and
+ * IRIS 5's saved reading of that clip.
  */
 import type { Engine, EngineHandlers } from './controller.ts';
 import type { MintedSession } from './realtime.ts';
@@ -132,8 +132,12 @@ export class ClipEngine implements Engine {
 
   async setAudio() {}
 
-  /** Known speech (the demo's sample colleagues): show it as captions, word by word. */
-  hear(text: string, durationMs = 2500) {
+  /**
+   * Known speech (the demo's sample colleagues): show it as captions, word by word. With
+   * `signNow`, the avatar starts at once instead of when the sentence ends.
+   */
+  hear(text: string, durationMs = 2500, signNow = false) {
+    if (signNow) return void this.h.onEvent({ type: 'asr.transcript.done', text });
     const words = text.split(' ');
     const step = durationMs / words.length;
     words.forEach((_, i) =>

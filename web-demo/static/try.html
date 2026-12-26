@@ -7,74 +7,107 @@
   <meta name="description" content="Firsthand lets Deaf people sign in Google Meet and be heard, and see the meeting signed by an avatar. Built on Sign-Speak IRIS 5.">
   <link rel="icon" href="/favicon.ico?v=2" sizes="16x16 32x32 48x48">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="site.css">
   <link rel="stylesheet" href="demo.css">
 </head>
-<body class="dt-root">
+<body class="demo">
   <a class="skip" href="#try">Skip to the demo</a>
-  <header class="hero">
-    <div class="wrap">
-      <p class="back"><a href="/">Firsthand home</a> · <a href="/#install">Install the Chrome extension</a></p>
-      <h1>Try Firsthand in your browser</h1>
-      <p class="lead">This page works like a Google Meet call. The panel on the right is the same one the Firsthand extension adds to Meet: sign to be heard, and see what colleagues say signed by the avatar. Everyone in the meeting gets to use their first language, ASL or English, without relying on typing or captions.</p>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="brand" href="/" aria-label="Firsthand home"><img src="logo.svg" alt="" width="40" height="40"> Firsthand</a>
+      <nav aria-label="Main">
+        <a href="/#how">How it works</a>
+        <a href="/#install">Install</a>
+      </nav>
     </div>
   </header>
 
   <main id="try" class="wrap">
-
-    <fieldset class="mode">
-      <legend>Choose how to try it</legend>
-      <div class="check"><input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample"><strong>Sample mode</strong>: no camera needed. A clip signed by Sign-Speak's avatar, not a person, stands in for your camera, and <strong>IRIS 5 really reads it</strong> (it takes about 20 seconds). The colleagues' lines are fixed; the avatar clips are real Sign-Speak output. Turn your sound on.</label></div>
-      <div class="check"><input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live"><strong>Live mode</strong>: sign to your own camera. IRIS 5 reads it live and the avatar signs the colleagues' words live. If your network blocks live video, Firsthand switches to a slower backup mode. Uses your camera. Firsthand stores nothing; Sign-Speak's terms let it use what it receives to improve its AI.</label></div>
-      <div class="row">
-        <label for="name">Your name</label>
-        <input id="name" value="James" maxlength="40" autocomplete="given-name">
+    <div class="intro">
+      <div>
+        <h1>Join a meeting in sign language</h1>
+        <p id="intro-text">You are James, who is Deaf. Two clicks: Priya asks you a question, and you sign your answer.</p>
       </div>
-      <div class="row">
-        <button class="dt-btn" type="button" id="test-sound">🔊 Test sound</button>
-        <span id="test-sound-status" role="status"></span>
-      </div>
-      <p class="hint" id="live-note" hidden>Live mode sends your camera video to Sign-Speak only while the panel is on, and stops when you leave this page. Your browser will ask for the camera.</p>
-    </fieldset>
+      <fieldset class="switch">
+        <legend class="visually-hidden">Who signs</legend>
+        <input type="radio" name="mode" id="mode-sample" value="sample" checked><label for="mode-sample">Sample signer</label>
+        <input type="radio" name="mode" id="mode-live" value="live"><label for="mode-live">My camera</label>
+      </fieldset>
+    </div>
 
     <div class="stage">
-      <section class="meeting" aria-labelledby="meeting-h">
-        <h3 id="meeting-h">The meeting</h3>
-        <div class="tiles">
-          <figure class="tile">
-            <div class="face" style="--c: var(--dt-speaker-5)" aria-hidden="true">P</div>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-5)"></span>Priya</figcaption>
+      <section class="room" aria-label="The meeting">
+        <div class="seats">
+          <figure class="seat seat-you" data-who="you">
+            <video id="you" muted playsinline preload="auto" aria-label="Your camera"></video>
+            <p class="bubble" id="you-said" hidden></p>
+            <figcaption id="you-label">James (you)</figcaption>
           </figure>
-          <figure class="tile">
-            <div class="face" style="--c: var(--dt-speaker-6)" aria-hidden="true">M</div>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-6)"></span>Marcus</figcaption>
+          <figure class="seat" data-who="Priya">
+            <span class="initial" style="--c: #56b4e9" aria-hidden="true">P</span>
+            <p class="bubble" hidden></p>
+            <figcaption>Priya</figcaption>
           </figure>
-          <figure class="tile you">
-            <video id="you" muted playsinline loop aria-label="Your camera"></video>
-            <figcaption><span class="chip" style="--c: var(--dt-speaker-3)"></span><span id="you-label">James (you)</span></figcaption>
+          <figure class="seat" data-who="Marcus">
+            <span class="initial" style="--c: #e69f00" aria-hidden="true">M</span>
+            <p class="bubble" hidden></p>
+            <figcaption>Marcus</figcaption>
           </figure>
         </div>
-        <div class="say">
-          <p class="hint">Make a colleague speak:</p>
-          <div class="dt-actions" id="lines"></div>
-        </div>
-        <div class="heard">
-          <h4>What the meeting hears from you</h4>
-          <ol id="heard" aria-live="polite"><li class="empty">Nothing yet. Press <strong>🤟 Sign</strong> in the Firsthand panel.</li></ol>
+
+        <ol class="guide" id="guide">
+          <li id="step-1">
+            <button class="go" type="button" id="go-1"></button>
+            <p id="why-1"></p>
+          </li>
+          <li id="step-2">
+            <button class="go" type="button" id="go-2"></button>
+            <p id="why-2"></p>
+          </li>
+        </ol>
+        <div class="done" id="done" hidden>
+          <p><strong>That was a conversation, with no typing.</strong> Now try it for real.</p>
+          <div class="done-actions">
+            <a class="go go-next" href="/#install">Install Firsthand</a>
+            <button class="go" type="button" id="use-camera">Sign to my camera</button>
+            <button class="go" type="button" id="again">Play again</button>
+          </div>
         </div>
       </section>
       <aside class="panel-slot" id="panel-slot" aria-label="Firsthand panel"></aside>
     </div>
 
-    <section class="how" aria-labelledby="how-h">
-      <h2 id="how-h">How it works</h2>
-      <ol>
-        <li>One <strong>Sign-Speak realtime session</strong> (WebRTC) carries your camera for <strong>IRIS 5</strong> sign recognition, the meeting's audio for speech recognition, and the <strong>live avatar</strong> back.</li>
-        <li>When you sign toward the camera, Sign Activity Detection starts recognition by itself. When you stop, IRIS 5 reads the whole sentence and it is spoken <em>into your Meet microphone</em>. Sentences IRIS 5 is unsure of wait for you to check them.</li>
-        <li>Each sentence a colleague finishes is sent to the avatar, which signs it in the panel.</li>
-        <li>The Sign-Speak key stays on the Firsthand server, which only hands out one-session secrets.</li>
-      </ol>
-      <p><a href="/#install">Install the Chrome extension</a> · <a href="https://github.com/moses946/firsthand">Source code</a> · Firsthand is not a replacement for a qualified sign language interpreter.</p>
+    <ol id="heard" class="visually-hidden" aria-live="polite" aria-label="What the meeting heard from you"></ol>
+
+    <div class="under">
+      <div class="live-only" id="live-note" hidden>
+        <label for="name">Your name, as the meeting hears it</label>
+        <input id="name" value="James" maxlength="40" autocomplete="given-name">
+        <p>Your camera goes to Sign-Speak only while Firsthand is on. Firsthand stores nothing. Sign-Speak's terms let it use what it receives to improve its AI.</p>
+      </div>
+      <p class="sound"><button class="btn btn-small" type="button" id="test-sound">Test sound</button> <span id="test-sound-status" role="status">The meeting talks out loud. Everything is also written on screen.</span></p>
+    </div>
+
+    <section class="facts" aria-labelledby="facts-h">
+      <h2 id="facts-h">What's real in this demo</h2>
+      <div class="facts-grid">
+        <div>
+          <h3>The panel</h3>
+          <p>It's the same panel the extension adds to Google Meet. In a real call, it notices when you start and stop signing, so there is no Sign button to press.</p>
+        </div>
+        <div>
+          <h3>The signing</h3>
+          <p>With the sample signer, the signing is by Sign-Speak's avatar, not a person. What IRIS 5 read (90% confidence) and the avatar's replies are saved, so you don't wait. With your camera, both are live.</p>
+          <p><button class="btn btn-small" type="button" id="reread">Have IRIS 5 read it again now</button></p>
+          <p id="reread-status" role="status" class="fine"></p>
+        </div>
+        <div>
+          <h3>More from the meeting</h3>
+          <p>Hear another line, and see it signed.</p>
+          <div class="lines" id="lines"></div>
+        </div>
+      </div>
+      <p class="fine">Firsthand is not a replacement for a qualified sign language interpreter. <a href="https://github.com/moses946/firsthand">See the source code</a></p>
     </section>
   </main>
   <script type="module" src="demo.js"></script>

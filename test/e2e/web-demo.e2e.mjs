@@ -1,4 +1,4 @@
-// End-to-end test of the judge web demo in sample mode, served by a Firsthand server on :8787.
+// End-to-end test of the browser demo with the sample signer, served by a Firsthand server on :8787.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -10,105 +10,107 @@ const PROXY = process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypas
 
 // The browser's real autoplay rules apply here (no --autoplay-policy override): audio must be
 // unlocked by the page's own click handling, as in a visitor's Chrome.
-async function openDemo(browser) {
+async function openDemo(browser, before = async () => {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
   const logs = [];
   page.on('console', (m) => m.text().startsWith('[Firsthand audio]') && logs.push(m.text()));
+  await before(page);
   await page.goto(SERVER + '/try.html');
   return { page, logs, panel: page.locator('firsthand-panel') };
 }
 
-async function signSample(page, panel) {
-  await panel.getByRole('button', { name: 'Start Firsthand' }).click();
-  await panel.locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 15_000 });
-  await panel.getByRole('button', { name: '🤟 Sign' }).click();
-  await page.waitForTimeout(2000);
-  await panel.getByRole('button', { name: /Done signing/ }).click();
+/** Counts how often the avatar and the sample signer play, to prove nothing loops. */
+async function countPlays(page) {
+  await page.evaluate(() => {
+    window.plays = { avatar: 0, avatarEnded: 0, you: 0, youEnded: 0 };
+    const avatar = document.querySelector('firsthand-panel').shadowRoot.querySelector('video.dt-avatar');
+    // 'loadeddata' and 'play' mark real starts; 'playing' also fires after a buffering hiccup.
+    avatar.addEventListener('loadeddata', () => window.plays.avatar++);
+    avatar.addEventListener('ended', () => window.plays.avatarEnded++);
+    const you = document.getElementById('you');
+    you.addEventListener('play', () => window.plays.you++);
+    you.addEventListener('ended', () => window.plays.youEnded++);
+  });
 }
 
-test('web demo, sample mode: listen and sign flows, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
-    args: ['--autoplay-policy=no-user-gesture-required'],
-    proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+async function violations(page) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
+  return page.evaluate(async () => {
+    const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
+    return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
   });
+}
+
+test('web demo, sample signer: two clicks, fast, each clip plays once, no WCAG 2.2 AA violations', { timeout: 90_000 }, async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--autoplay-policy=no-user-gesture-required'], proxy: PROXY });
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: process.env.SHOT ? 2 : 1 });
+    const { page, panel } = await openDemo(browser);
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    await page.goto(SERVER + '/try.html');
-    const panel = page.locator('firsthand-panel');
-
-    await panel.getByRole('button', { name: 'Start Firsthand' }).click();
     await panel.locator('.dt-status', { hasText: 'Ready' }).waitFor({ timeout: 10_000 });
+    assert.deepEqual(await violations(page), []);
+    await countPlays(page);
 
-    // Listen: a colleague speaks; captions appear and the avatar signs the real clip.
-    await page.getByRole('button', { name: /Priya: “Good morning/ }).click();
-    await panel.locator('.dt-captions', { hasText: "Let's start with the sales numbers." }).waitFor({ timeout: 15_000 });
-    await panel.locator('.dt-avatar-says', { hasText: /^Good morning/ }).waitFor({ timeout: 10_000 });
+    // Click 1: Priya speaks, and the avatar signs it straight away.
+    let t = Date.now();
+    await page.getByRole('button', { name: /Priya asks a question/ }).click();
+    await page.waitForFunction(() => window.plays.avatar > 0, null, { timeout: 5_000 });
+    const avatarMs = Date.now() - t;
+    await panel.locator('.dt-avatar-says', { hasText: /^James, do you have any questions/ }).waitFor({ timeout: 5_000 });
     const clip = await panel.locator('video.dt-avatar').evaluate((v) => v.currentSrc);
-    assert.match(clip, /media\/sign1\.mp4$/);
+    assert.match(clip, /media\/sign3\.mp4$/);
+    await page.locator('#go-2.go-next').waitFor({ timeout: 10_000 });
 
-    // Sign: sample signer -> IRIS 5 (about 20 s) -> spoken straight away (review is off).
-    await panel.getByRole('button', { name: '🤟 Sign' }).click();
-    await page.waitForTimeout(3000);
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT.replace('.png', '-signing.png') });
-    await panel.getByRole('button', { name: /Done signing/ }).click();
-    // If IRIS 5 was unavailable, the labelled sample sentence waits for review: send it.
-    const spokenLine = panel.locator('.dt-spoken li').first();
-    const review = panel.getByRole('textbox', { name: 'Check before it is spoken' });
-    await Promise.race([spokenLine.waitFor({ timeout: 90_000 }), review.waitFor({ timeout: 90_000 })]);
-    if (await review.isVisible()) {
-      console.log('held for review:', await panel.locator('.dt-confidence').textContent());
-      assert.ok(!process.env.EXPECT_IRIS, 'IRIS 5 should have answered');
-      await review.press('Enter');
+    // Click 2: the sample signer signs once, and the meeting hears it.
+    t = Date.now();
+    await page.getByRole('button', { name: /Sign your answer/ }).click();
+    await page.locator('#heard li', { hasText: 'Can we go back to the last slide?' }).waitFor({ state: 'attached', timeout: 15_000 });
+    const heardMs = Date.now() - t;
+    await page.getByRole('link', { name: 'Install Firsthand' }).waitFor({ timeout: 15_000 });
+    assert.equal(await page.locator('#guide').isVisible(), false, 'the finished steps are gone');
+    await page.waitForTimeout(3500); // longer than either clip: a loop would show here
+    const seen = await page.evaluate(() => ({ plays: window.plays, played: window.__demo.played, peak: window.__demo.peak(), heard: [...document.querySelectorAll('#heard li')].map((l) => l.textContent) }));
+    console.log({ avatarMs, heardMs, ...seen });
+    assert.deepEqual(seen.plays, { avatar: 1, avatarEnded: 1, you: 1, youEnded: 1 });
+    assert.deepEqual(seen.heard, ['James is signing.', 'Can we go back to the last slide?']);
+    assert.ok(avatarMs < 3000, `the avatar started after ${avatarMs} ms`);
+    assert.ok(heardMs < 9000, `the meeting heard the answer after ${heardMs} ms`);
+    assert.ok(!seen.played.some((p) => p.startsWith('browser-voice')) && seen.peak > 0.02, 'real speech, audible');
+    assert.deepEqual(await violations(page), []);
+
+    // The saved reading can be checked against IRIS 5 on the spot.
+    if (process.env.EXPECT_IRIS) {
+      await page.getByRole('button', { name: 'Have IRIS 5 read it again now' }).click();
+      await page.locator('#reread-status', { hasText: 'IRIS 5 read:' }).waitFor({ timeout: 45_000 });
+      console.log(await page.locator('#reread-status').textContent());
     }
-    await spokenLine.waitFor({ timeout: 20_000 });
-    await page.waitForFunction(() => !window.__demo.controller.snap.speaking, null, { timeout: 20_000 });
-    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
-    const heard = await page.locator('#heard li').allTextContents();
-    console.log('heard:', heard);
-    assert.equal(heard.length, 2);
-    assert.match(heard[0], /James is signing/);
-    assert.match(heard[1], /^🔊 .*slide/i);
-    if (process.env.EXPECT_IRIS) assert.match(heard[1], /go back to the last slide/i);
-    // Sound really played: Sign-Speak audio (not the browser voice), at a real level.
-    const played = await page.evaluate(() => window.__demo.played);
-    const peak = await page.evaluate(() => window.__demo.peak());
-    console.log({ played, peak });
-    assert.ok(played.length >= 1 && played.every((p) => !p.startsWith('browser-voice')), 'Sign-Speak audio played');
-    assert.ok(peak > 0.02, `speech audio level ${peak}`);
 
-    // Accessibility: whole page, panel included.
-    await page.addScriptTag({ content: readFileSync('node_modules/axe-core/axe.min.js', 'utf8') });
-    const violations = await page.evaluate(async () => {
-      const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] });
-      return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
-    });
-    assert.deepEqual(violations, []);
+    // My camera: nothing starts, and no camera is asked for, until the visitor says so.
+    await page.getByText('My camera', { exact: true }).click();
+    await page.getByRole('button', { name: 'Start my camera' }).waitFor();
+    await panel.locator('.dt-status', { hasText: 'Off' }).waitFor({ timeout: 5_000 });
+    assert.deepEqual(await violations(page), []);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
   }
 });
 
-
 test('web demo audio: Test sound, and speech when /api/speak is down (pre-rendered Sign-Speak clip)', { timeout: 120_000 }, async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, proxy: PROXY });
   try {
-    const { page, logs, panel } = await openDemo(browser);
+    // Text-to-speech is down from the start: the sample sentence must still play, from the saved clip.
+    const down = (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"message":"down"}}' });
+    const { page, logs, panel } = await openDemo(browser, (p) => p.route('**/api/speak', down));
     // Test sound plays straight from the click.
-    await page.getByRole('button', { name: '🔊 Test sound' }).click();
+    await page.getByRole('button', { name: 'Test sound' }).click();
     await page.locator('#test-sound-status', { hasText: 'Did you hear' }).waitFor({ timeout: 15_000 });
     assert.ok((await page.evaluate(() => window.__demo.peak())) > 0.02, 'test sound is audible');
 
-    // Text-to-speech down: the sample sentence still plays, from the pre-rendered clip.
-    await page.route('**/api/speak', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":{"message":"down"}}' }));
     await page.evaluate(() => window.__demo.resetPeak());
-    await signSample(page, panel);
-    await panel.locator('.dt-spoken li').first().waitFor({ timeout: 90_000 }).catch(async () => {
-      if (await panel.getByRole('textbox').isVisible()) await panel.getByRole('textbox').press('Enter');
-      await panel.locator('.dt-spoken li').first().waitFor({ timeout: 30_000 });
-    });
+    await page.getByRole('button', { name: /Sign your answer/ }).click();
+    await panel.locator('.dt-spoken li').first().waitFor({ timeout: 20_000 });
+    await page.waitForFunction(() => window.__demo.played.length >= 2, null, { timeout: 10_000 });
     const played = await page.evaluate(() => window.__demo.played);
     console.log({ played, logs });
     assert.ok(played.some((p) => p.startsWith('prerendered: ')), 'pre-rendered clip used');
@@ -124,11 +126,13 @@ test('web demo audio: when the browser blocks sound, a "turn it on" button appea
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, proxy: PROXY });
   try {
     const { page, panel } = await openDemo(browser);
-    await signSample(page, panel);
+    await page.getByRole('button', { name: /Sign your answer/ }).click();
+    await page.locator('#heard li', { hasText: 'James is signing.' }).waitFor({ state: 'attached' });
+    await page.waitForTimeout(1500);
     // Simulate a browser that suspends audio again before the sentence comes back.
     await page.evaluate(() => window.__demo.mixer.ctx.suspend());
     const button = panel.getByRole('button', { name: /Sound is blocked/ });
-    await button.waitFor({ timeout: 90_000 });
+    await button.waitFor({ timeout: 30_000 });
     await page.evaluate(() => window.__demo.resetPeak());
     await button.click();
     await panel.locator('.dt-spoken li').first().waitFor({ timeout: 30_000 });
