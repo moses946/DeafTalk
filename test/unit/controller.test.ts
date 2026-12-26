@@ -687,6 +687,18 @@ describe('Controller: stop window, meaning check, announcement, notice', () => {
     expect(log).toEqual(['start James is signing.', 'end James is signing.', 'start Yes.', 'end Yes.']);
   });
 
+  it('an announcement that never ends does not silence the signer', async () => {
+    const { c, emit } = setup({ ...hf, sayImSigning: true });
+    const log: string[] = [];
+    (c as any).p.speak = (t: string) => (log.push(t), t.endsWith('is signing.') ? new Promise<void>(() => {}) : Promise.resolve());
+    await c.connect();
+    emit({ type: 'sign_activity_detection.activity', state: 'signing' });
+    await wait(330);
+    emit(done('Yes.'));
+    await wait(2100);
+    expect(log).toEqual(['James is signing.', 'Yes.']);
+  });
+
   it('tells the meeting once per call, and says so when the chat failed', async () => {
     const { c, chat } = setup({ ...hf, tellMeeting: true });
     await c.connect();

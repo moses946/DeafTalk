@@ -145,6 +145,8 @@ export const TURN_GAP_MS = 30_000;
 
 /** Signing must last this long before it is announced, so a stray movement doesn't interrupt anyone. */
 export const ANNOUNCE_AFTER_MS = 300;
+/** The longest a sentence waits for the announcement to finish. */
+const ANNOUNCE_MAX_WAIT_MS = 2000;
 /** The stop window ends by this long after the signer stopped, so speech starts within 2 seconds. */
 export const SPEAK_BY_MS = 1700;
 
@@ -505,7 +507,10 @@ export class Controller {
     this.draining = true;
     while (this.queue.length) {
       if (this.snap.announcing) {
-        await this.announcement; // never talk over "James is signing"; Esc still works meanwhile
+        // Never talk over "James is signing" (Esc still works meanwhile), but never wait for it for
+        // long either: if the browser suspended the sound halfway, it would not end by itself.
+        await Promise.race([this.announcement, new Promise((r) => setTimeout(r, ANNOUNCE_MAX_WAIT_MS))]);
+        this.set({ announcing: false });
         continue;
       }
       const item = this.queue[0];

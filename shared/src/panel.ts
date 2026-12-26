@@ -200,6 +200,7 @@ export class Panel {
       this.o.onNudge?.(nudge);
     }
     $.notice.hidden = !nudge;
+    if (nudge) $.meeting.hidden = true; // nothing to show yet, and it keeps the panel clear of the pointer
     $.connectRow.hidden = !stopped || (nudge && s.turn === 'off');
     $.connect.textContent = s.turn === 'error' ? 'Try again' : 'Start Firsthand';
     $.you.hidden = !live;

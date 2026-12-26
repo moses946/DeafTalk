@@ -49,7 +49,7 @@ Firsthand is for those meetings. It does not replace a qualified interpreter: fo
 - **Hands-free signing to speech.** Sign, then stop. The whole sentence is spoken through your own Meet microphone, so it comes from your tile. It's also posted in chat as "James (via ASL): …".
 - **You get the floor.** As you start signing, the meeting hears "James is signing", so people wait for the words. It's said once per turn, and you can turn it off.
 - **Speech to signing.** The avatar signs each sentence your colleagues say, with the English underneath.
-- **You decide what is said.** Each sentence is shown before it is spoken, for 1.5 seconds or a little longer, and <kbd>Esc</kbd> stops it. You can choose to check every sentence instead.
+- **You decide what is said.** Each sentence is shown for a moment before it is spoken, usually a little over a second, and <kbd>Esc</kbd> stops it. If IRIS 5 takes longer, it is spoken at once so that people aren't kept waiting; **Correct** fixes it. Settings has a longer pause. You can choose to check every sentence instead.
 - **It waits when the meaning could flip.** If IRIS 5's live preview and final text disagree about a "not", a number or a day, or it is less than 60% confident, the sentence waits for you.
 - **The meeting is told.** One chat line says you're using Firsthand, that an AI is speaking for you, and that the meeting's sound goes to Sign-Speak.
 - **Correct and Pause.** Fix the last line and say it again, or stop Firsthand watching for signing.
@@ -62,8 +62,8 @@ You need Chrome or Edge 116 or newer, on a computer. The [website](https://first
 1. Download [`firsthand-extension.zip`](https://firsthand-74uy.onrender.com/firsthand-extension.zip) and unzip it.
 2. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the unzipped folder.
 3. In the settings page that opens, enter your name and click **Save**.
-4. Optional: pin the Firsthand icon (click the puzzle piece in Chrome's toolbar, then the pin). Clicking it in a call also starts Firsthand, without Chrome's question.
-5. Join a Google Meet call. The Firsthand panel opens at the bottom right. Click **Start Firsthand**, and when Chrome asks to share this tab, accept and keep tab audio on. That lets the avatar sign what others say.
+4. Pin the Firsthand icon: click the puzzle piece in Chrome's toolbar, then the pin.
+5. Join a Google Meet call. A yellow notice points to the Firsthand icon, which is marked **!**. Click the icon: it shows **ON**, and Firsthand starts.
 6. Sign a sentence, then lower your hands. The call hears it.
 
 **Testing alone?** Join the same call from your phone and talk there to see the avatar sign. To hear your own signed words, turn on *Also play my Firsthand voice on this computer* in settings, and use headphones.
@@ -173,11 +173,11 @@ sequenceDiagram
 
 | Check | Result |
 |---|---|
-| From lowering your hands to speech, hands-free | About 2 to 4 seconds (21 Dec 2026, before the stop window was added; expect a little longer now) |
+| From IRIS 5 noticing that signing stopped to the voice starting | 1.7 seconds in 4 of 4 sentences (26 Dec 2026) |
 | A human signer, from a small, low-resolution clip | IRIS 5 got 2 of 3 sentences, with 0.89 confidence (19 Dec 2026) |
 | Accessibility scan of the panel and demo (axe-core) | No WCAG 2.2 AA violations |
 
-The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Speak's avatar played through a fake camera, not from a person in a live call. IRIS 5 read that clip differently from run to run, so it shows speed, not accuracy.
+The timing comes from an [automated check](.github/workflows/live.yml) with the real IRIS 5 and the hosted server, and a clip of Sign-Speak's avatar played through a fake camera, not from a person in a live call. IRIS 5 read that clip differently from run to run, so it shows speed, not accuracy.
 
 ## Accessibility
 
@@ -209,7 +209,7 @@ The timing comes from automated tests with the real IRIS 5 and a clip of Sign-Sp
 | Problem | Try this |
 |---|---|
 | No panel in Meet | Join the call first; it doesn't show in the waiting room. Reload the Meet tab if it was open when you installed Firsthand. |
-| The avatar isn't signing | If the panel shows **Hear the meeting**, click it, accept Chrome's question and keep tab audio on. The avatar signs what other people say, not your own words. |
+| The avatar isn't signing | Check that the icon shows **ON**; if not, click it. The avatar signs what other people say, not your own words. |
 | Colleagues don't hear you | Leave the call, reload the tab and join again, so Firsthand is there when Meet asks for the microphone. |
 | You don't hear your own voice | That's normal: it goes to the others. See *Testing alone* above. |
 | It reacts to movement that isn't signing | Press **Pause**, or turn off hands-free in settings and use <kbd>Alt</kbd>+<kbd>S</kbd>. |

@@ -3,8 +3,6 @@
 name: Live delay check
 on:
   workflow_dispatch:
-  push:
-    branches: [feat/stay-in-control]
 permissions:
   contents: read
 jobs:
