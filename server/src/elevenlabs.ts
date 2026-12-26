@@ -25,6 +25,18 @@ interface VoiceListing {
 /** After this, /api/speak falls back to Sign-Speak tts.1. */
 const TIMEOUT_MS = 6000;
 
+/** Bytes per second of the mp3_44100_64 output. */
+const BYTES_PER_SECOND = 8000;
+
+/**
+ * Whether a clip lasts far longer than its words need. On a phrase as short as "James is signing."
+ * the model now and then drawls or adds sounds (3 s instead of 1.1 s). Digits are left alone: they
+ * are short to write and long to say.
+ */
+export function tooLong(bytes: number, text: string): boolean {
+  return !/\d/.test(text) && bytes / BYTES_PER_SECOND > 0.9 + text.length * 0.08;
+}
+
 export class ElevenLabsError extends Error {
   constructor(
     public status: number,
@@ -70,20 +82,36 @@ export function createElevenLabs(o: ElevenLabsOptions) {
     /** MP3 for `text`, in the female or male voice. */
     async speech(text: string, gender: Gender): Promise<ArrayBuffer> {
       const id = (await this.voices())[gender];
-      const res = await f(`${base}/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`, {
-        method: 'POST',
-        headers: { 'xi-api-key': o.apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-        body: JSON.stringify({ text, model_id: model }),
-        // A hung request must not stall the signer's voice: Sign-Speak tts.1 takes over.
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+      // A hung request must not stall the signer's voice: Sign-Speak tts.1 takes over.
+      const signal = AbortSignal.timeout(TIMEOUT_MS);
+      let clip = await request(id, text, signal).catch(async (e) => {
+        // Too many requests at once: a moment later there is room again.
+        if (!(e instanceof ElevenLabsError) || e.status !== 429) throw e;
+        await new Promise((r) => setTimeout(r, 300));
+        return request(id, text, signal);
       });
-      if (!res.ok) {
-        const detail = await res.text().catch(() => '');
-        throw new ElevenLabsError(res.status, `ElevenLabs speech failed (${res.status}) ${detail.slice(0, 200)}`);
+      if (tooLong(clip.byteLength, text)) {
+        const second = await request(id, text, signal).catch(() => clip);
+        if (second.byteLength < clip.byteLength) clip = second;
       }
-      return res.arrayBuffer();
+      return clip;
     },
   };
+
+  async function request(id: string, text: string, signal: AbortSignal): Promise<ArrayBuffer> {
+    const res = await f(`${base}/v1/text-to-speech/${encodeURIComponent(id)}?output_format=mp3_44100_64`, {
+      method: 'POST',
+      headers: { 'xi-api-key': o.apiKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+      // Without a language the model guesses it from the text, and short phrases came out as "Yames is signing".
+      body: JSON.stringify({ text, model_id: model, language_code: 'en' }),
+      signal,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => '');
+      throw new ElevenLabsError(res.status, `ElevenLabs speech failed (${res.status}) ${detail.slice(0, 200)}`);
+    }
+    return res.arrayBuffer();
+  }
 }
 
 export type ElevenLabs = ReturnType<typeof createElevenLabs>;

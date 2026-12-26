@@ -24,13 +24,11 @@ const SAMPLE_CLIP = 'media/signer-sample.mp4';
  * read it again now" runs the real thing.
  */
 const SAVED_READING: Recognition = { text: 'Can we go back to the last slide?', confidence: 0.902 };
-/** Sign-Speak TTS rendered ahead of time, so the sample is audible at once, or if the voice is slow. */
+/** The sample's two lines, saved from the server's voice (ElevenLabs), so they always play at once and sound right. */
 const PRERENDERED: Record<string, string> = {
   [norm('James is signing.')]: 'media/say-attention.mp3',
   [norm(SAVED_READING.text)]: 'media/say-plain.mp3',
 };
-/** How long the sample waits for the server's more natural voice before using the saved one. */
-const VOICE_WAIT_MS = 700;
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const nameInput = $<HTMLInputElement>('name');
@@ -179,21 +177,20 @@ const platform: Platform = {
     const pre = PRERENDERED[norm(text)];
     let audio: ArrayBuffer | null = null;
     let path = 'server';
-    // 1. The server's voice. A sample sentence doesn't wait long for it; anything else gets a retry
-    //    (the server may be waking up).
-    for (let attempt = 0; attempt < (pre ? 1 : 2) && !audio; attempt++) {
-      try {
-        const voice = voiceFor(text);
-        audio = pre ? await Promise.race([voice, new Promise<null>((r) => setTimeout(r, VOICE_WAIT_MS, null))]) : await voice;
-      } catch (e) {
-        console.warn('[Firsthand audio] /api/speak failed:', e instanceof Error ? e.message : e);
-        if (!pre && attempt === 0) await new Promise((r) => setTimeout(r, 1500));
-      }
-    }
-    // 2. The saved voice, for the sample sentences.
-    if (!audio && pre) {
+    // 1. The saved voice, for the sample's lines.
+    if (pre) {
       path = 'prerendered';
       audio = await preload(pre).then((b) => b.arrayBuffer(), () => null);
+    }
+    // 2. The server's voice, with a retry (the server may be waking up).
+    for (let attempt = 0; attempt < 2 && !audio; attempt++) {
+      path = 'server';
+      try {
+        audio = await voiceFor(text);
+      } catch (e) {
+        console.warn('[Firsthand audio] /api/speak failed:', e instanceof Error ? e.message : e);
+        if (attempt === 0) await new Promise((r) => setTimeout(r, 1500));
+      }
     }
     if (audio) {
       played.push(path === 'server' ? text : `${path}: ${text}`);
@@ -451,7 +448,6 @@ void loadFont();
 build();
 for (const l of LINES) void clipUrl(l.clip).then(() => clipUrl(l.audio)).catch(() => {});
 for (const url of Object.values(PRERENDERED)) void preload(url).catch(() => {});
-for (const text of ['James is signing.', SAVED_READING.text]) platform.prefetch!(text);
 
 // A live session costs per minute and holds one of the account's few live slots: if this tab is
 // left in the background for two minutes, end it. Coming back shows "Start Firsthand" again.

@@ -8,6 +8,9 @@
  * to Sign-Speak's speech recognition for captions and the avatar.
  */
 
+/** Silence before each clip: speech that starts on the first sample loses its first sound, most of all through a microphone Meet has only just opened. */
+const LEAD_IN_S = 0.12;
+
 export class MicMixer {
   readonly ctx: AudioContext;
   private dest: MediaStreamAudioDestinationNode;
@@ -126,7 +129,7 @@ export class MicMixer {
       src.buffer = buffer;
       src.connect(g).connect(this.speechGain);
       src.onended = () => resolve();
-      src.start();
+      src.start(this.ctx.currentTime + LEAD_IN_S);
     });
   }
 }

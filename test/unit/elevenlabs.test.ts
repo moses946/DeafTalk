@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../../server/src/app.ts';
-import { createElevenLabs } from '../../server/src/elevenlabs.ts';
+import { createElevenLabs, tooLong } from '../../server/src/elevenlabs.ts';
 import { createSignSpeak } from '../../shared/src/signspeak.ts';
 import { fakeSignSpeak } from './fake-signspeak.ts';
 
@@ -34,7 +34,7 @@ describe('ElevenLabs voice', () => {
     const tts = fake.calls.filter((c) => c.url.includes('/text-to-speech/'));
     expect(tts[0].url).toContain('/v1/text-to-speech/f_conv');
     expect(tts[1].url).toContain('/v1/text-to-speech/m_any');
-    expect(tts[0].body).toEqual({ text: 'Hello', model_id: 'eleven_flash_v2_5' });
+    expect(tts[0].body).toEqual({ text: 'Hello', model_id: 'eleven_flash_v2_5', language_code: 'en' });
     expect(tts[0].key).toBe('xi_test');
   });
 
@@ -43,6 +43,17 @@ describe('ElevenLabs voice', () => {
     const el = createElevenLabs({ apiKey: 'k', fetch: fake.fetch, voices: { female: 'F1', male: 'M1' } });
     await el.speech('Hello', 'male');
     expect(fake.calls.map((c) => c.url)).toEqual([expect.stringContaining('/v1/text-to-speech/M1')]);
+  });
+
+  it('asks again when a short phrase comes back drawn out, and when too many requests run at once', async () => {
+    const answers = [new Response('busy', { status: 429 }), new Response(new Uint8Array(27_800)), new Response(new Uint8Array(9_000))];
+    const el = createElevenLabs({ apiKey: 'k', voices: { female: 'F1', male: 'M1' }, fetch: (async () => answers.shift()!) as unknown as typeof fetch });
+    expect((await el.speech('James is signing.', 'male')).byteLength).toBe(9_000);
+    expect(answers).toHaveLength(0);
+    // 1.1 s is normal for this phrase, 2.7 s is not; numbers take long to say, so they are never judged.
+    expect(tooLong(8_900, 'James is signing.')).toBe(false);
+    expect(tooLong(21_900, 'James is signing.')).toBe(true);
+    expect(tooLong(40_000, '$1,250,000')).toBe(false);
   });
 
   it('/api/speak uses ElevenLabs, and falls back to Sign-Speak tts.1 if it fails', async () => {

@@ -13,6 +13,7 @@ import { MockEngine } from '../../shared/src/mock-engine.ts';
 import { loadFont } from '../../shared/src/font.ts';
 import { Panel } from '../../shared/src/panel.ts';
 import { RealtimeSession, type MintedSession } from '../../shared/src/realtime.ts';
+import { attentionLine } from '../../shared/src/session-config.ts';
 import * as meet from './meet-dom.ts';
 import { TAG, type ExtSettings, type FetchRequest, type FetchResponse, type ToBridge, type ToPage, type Body } from './protocol.ts';
 
@@ -313,6 +314,8 @@ declare global {
           chimeNext = false;
           await mixer.chime();
         }
+        // Keep a good "James is signing" for the whole call, so it always sounds the same.
+        if (settings && text === attentionLine(settings.name) && r.headers?.['x-firsthand-voice'] === 'elevenlabs') prefetched.set(text, fetching);
         await mixer.play(r.data, { onStart });
       });
     },
