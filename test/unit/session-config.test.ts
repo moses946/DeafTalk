@@ -7,20 +7,20 @@ describe('buildSession', () => {
     expect(session.modalities).toEqual(['slr', 'asr', 'slg']);
     expect(session.slr.model).toBe('iris.5.view');
     expect(session.slr.interim).toEqual({ model: 'iris.5.glimpse', rate_hz: 4 });
-    expect(session.slr.continuous).toBe(true);
-    expect(session.slr.eagerness).toBe('balanced');
+    expect(session.slr.continuous).toBe(false);
+    expect(session.slr.eagerness).toBeUndefined();
     expect(session.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });
-    expect(beta).toBe('slr-continuous, sign-activity-detection');
+    expect(beta).toBe('sign-activity-detection');
     expect(session.slg).toMatchObject({ model: 'slg.3.md', background: 'solid', discourse_management: true });
   });
 
   it('push-to-sign when hands-free is turned off', () => {
     const { session, beta } = buildSession({ handsFree: false });
     expect(session.slr.sign_activity_detection).toBeUndefined();
-    expect(beta).toBe('slr-continuous');
+    expect(beta).toBe('');
   });
 
-  it('reads as the signing comes in, at the model\'s own pace', () => {
+  it('locks words early only when asked, at the model\'s own pace', () => {
     const { session, beta } = buildSession({ continuous: true });
     expect(session.slr.continuous).toBe(true);
     expect(session.slr.eagerness).toBe('balanced');
@@ -45,10 +45,4 @@ describe('announcement lines', () => {
     expect(cleanName('<b>Ann</b>')).toBe('bAnnb');
     expect(cleanName('José O\'Neil-Smith')).toBe("José O'Neil-Smith");
   });
-});
-
-it('continuous reading can still be turned off', () => {
-  const { session, beta } = buildSession({ continuous: false });
-  expect(session.slr.continuous).toBe(false);
-  expect(beta).toBe('sign-activity-detection');
 });

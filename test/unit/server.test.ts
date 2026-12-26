@@ -32,7 +32,7 @@ describe('POST /api/session', () => {
     expect(JSON.stringify(json)).not.toContain('s8k_sk_');
     const call = fake.calls[0];
     expect(call.path).toBe('/realtime/client_secrets');
-    expect(call.headers['sign-speak-beta']).toBe('slr-continuous, sign-activity-detection');
+    expect(call.headers['sign-speak-beta']).toBe('sign-activity-detection');
     expect(call.body.session.modalities).toEqual(['slr', 'asr', 'slg']);
     expect(call.body.session.slr.model).toBe('iris.5.view');
     expect(call.body.session.slr.sign_activity_detection).toEqual({ enabled: true, autotrigger: true });

@@ -20,9 +20,9 @@ export interface SessionOptions {
   /** Final recognition model. view is the default: as fast as glance after you stop, and more accurate. */
   model?: string;
   /**
-   * Read the signing as it comes in instead of all at once when it stops, so the final text is
-   * ready sooner. On by default: Sign-Speak measures it at 0.1% less accurate with view (4.1%
-   * with glance). Whether locked words are also spoken early is the controller's choice.
+   * Lock words while the user is still signing (so they can be spoken early). Off by default: in
+   * live checks (26 Dec 2026) it did not make the voice start sooner, and it read the sample
+   * sentence worse (0 of 4 right or nearly right, against 3 of 4 with it off).
    */
   continuous?: boolean;
   /** Start and stop recognition automatically when the user starts or stops signing. */
@@ -62,7 +62,7 @@ export function buildSession(opts: SessionOptions = {}): {
   const model: SlrModel = (SLR_MODELS as readonly string[]).includes(opts.model ?? '')
     ? (opts.model as SlrModel)
     : 'iris.5.view';
-  const continuous = opts.continuous !== false;
+  const continuous = opts.continuous === true;
   const avatar: AvatarId = (AVATARS as readonly string[]).includes(opts.avatar ?? '')
     ? (opts.avatar as AvatarId)
     : 'v2-subject-2';
@@ -74,7 +74,7 @@ export function buildSession(opts: SessionOptions = {}): {
     modalities: ['slr', 'asr', 'slg'],
     slr: {
       model,
-      // Most of the sentence is already read when the signer stops, so the final text comes sooner.
+      // Whole sentences by default: the final model sees all of the signing before it commits.
       continuous,
       // When words do lock early, keep the model's own pace: 'eager' locks sooner but corrects less.
       ...(continuous ? { eagerness: 'balanced' as const } : {}),
